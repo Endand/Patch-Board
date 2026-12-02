@@ -112,7 +112,7 @@ export function setVoted(cardId: string, voted: boolean) {
   emit();
 }
 
-/** Colour theme, shared with the inline script in layout.tsx. */
+/** Color theme, shared with the inline script in layout.tsx. */
 export const THEME_STORAGE = "pb-theme";
 
 export type Theme = "light" | "dark" | "system";

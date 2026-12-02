@@ -1,9 +1,9 @@
 /**
- * Tag colours. Admins can pick any colour; until they do, a tag gets one
+ * Tag colors. Admins can pick any color; until they do, a tag gets one
  * from this palette based on its name, so the same name is always the same
- * colour and a new board's tags are colourful from the start.
+ * color and a new board's tags are colorful from the start.
  *
- * Chosen to sit apart from the six feedback type colours (green, amber,
+ * Chosen to sit apart from the six feedback type colors (green, amber,
  * orange, red, sky, grey), since tags and types appear side by side.
  */
 export const TAG_PALETTE = [
@@ -28,6 +28,6 @@ export function autoTagColor(name: string): string {
 export const isHexColor = (value: unknown): value is string =>
   typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value);
 
-/** The colour to draw: the admin's choice, or the automatic one. */
+/** The color to draw: the admin's choice, or the automatic one. */
 export const tagColor = (color: string | null | undefined, name: string) =>
   isHexColor(color) ? color : autoTagColor(name);

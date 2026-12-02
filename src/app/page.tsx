@@ -92,7 +92,7 @@ export default async function Home() {
           </h1>
           <p className="mt-4 max-w-xl text-lg text-muted">
             Every board is broken into the parts that matter, and every note is
-            colour coded by what it actually is. See at a glance what is praised,
+            color coded by what it actually is. See at a glance what is praised,
             what is broken, and what still needs a decision.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">

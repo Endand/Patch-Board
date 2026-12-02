@@ -120,7 +120,7 @@ h3 {
   border-radius: 6px;
 }
 
-/* Card type colours. One variable per type drives the chip, the ring and the
+/* Card type colors. One variable per type drives the chip, the ring and the
    card edge, so a theme swap only redefines six values. */
 .chip {
   background: color-mix(in srgb, var(--type) var(--chip-bg), transparent);
@@ -184,10 +184,10 @@ h3 {
   mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 20%, transparent 75%);
 }
 
-/* Tags: what feedback is about. Each carries its own colour in --tag.
-   Text stays in the foreground colour rather than the tag colour, because
-   admins can pick any colour and a dark one would vanish on the dark theme.
-   The colour shows in the tint, the edge and the dot instead. Square-ish
+/* Tags: what feedback is about. Each carries its own color in --tag.
+   Text stays in the foreground color rather than the tag color, because
+   admins can pick any color and a dark one would vanish on the dark theme.
+   The color shows in the tint, the edge and the dot instead. Square-ish
    corners and a # keep them distinct from the round type chips. */
 .tag-pill {
   background: color-mix(in srgb, var(--tag) 14%, transparent);

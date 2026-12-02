@@ -7,7 +7,7 @@ export type TagScope = "org" | "board" | "template";
 export type Tag = {
   id: string;
   name: string;
-  /** The colour to draw, chosen or automatic. */
+  /** The color to draw, chosen or automatic. */
   color: string;
   /** The admin's own choice, or null when automatic. */
   customColor: string | null;

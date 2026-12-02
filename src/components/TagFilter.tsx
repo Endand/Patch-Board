@@ -16,7 +16,7 @@ export function filterByTag(cards: Card[], chosen: Set<string>): Card[] {
  * Narrow feedback to what it is about. Several tags can be chosen and a card
  * matches any of them, since each card carries at most one.
  *
- * Styled as outlined pills with a # so they never read as the coloured type
+ * Styled as outlined pills with a # so they never read as the colored type
  * chips beside them: type says what kind of feedback, tag says what it is
  * about.
  */

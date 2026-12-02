@@ -28,9 +28,9 @@ export const STATUS_LABEL: Record<CardStatus, string> = {
 export type CardTypeMeta = {
   label: string;
   hint: string;
-  /** Colour class. Pairs with `.chip` or `.edge` in globals.css. */
+  /** Color class. Pairs with `.chip` or `.edge` in globals.css. */
   tone: string;
-  /** Small glyph, so the type survives greyscale and colour blindness. */
+  /** Small glyph, so the type survives greyscale and color blindness. */
   glyph: string;
 };
 

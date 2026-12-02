@@ -244,8 +244,8 @@ function TagRow({ tag }: { tag: EditableTag }) {
 }
 
 /**
- * A colour swatch that opens the system picker. Dragging through a picker
- * fires a change on every step, so the save waits until the colour settles
+ * A color swatch that opens the system picker. Dragging through a picker
+ * fires a change on every step, so the save waits until the color settles
  * rather than writing dozens of times.
  */
 function ColorControl({ tag }: { tag: EditableTag }) {
@@ -274,7 +274,7 @@ function ColorControl({ tag }: { tag: EditableTag }) {
   return (
     <span className="flex items-center gap-1">
       <label
-        title={`Change the colour of ${tag.name}`}
+        title={`Change the color of ${tag.name}`}
         className="relative flex cursor-pointer items-center gap-1.5 rounded-full border border-edge px-1.5 py-0.5 text-[11px] text-muted hover:border-edge-strong hover:text-foreground focus-within:border-edge-strong"
       >
         <span
@@ -282,7 +282,7 @@ function ColorControl({ tag }: { tag: EditableTag }) {
           className="size-3.5 rounded-full border border-edge-strong"
           style={{ background: color }}
         />
-        <span>Colour</span>
+        <span>Color</span>
         <span className="sr-only"> for {tag.name}</span>
         <input
           type="color"
@@ -298,7 +298,7 @@ function ColorControl({ tag }: { tag: EditableTag }) {
         <button
           type="button"
           onClick={() => save(null)}
-          title="Go back to the automatic colour"
+          title="Go back to the automatic color"
           className="text-[11px] text-muted hover:text-foreground"
         >
           Auto

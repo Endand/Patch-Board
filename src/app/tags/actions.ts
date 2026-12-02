@@ -130,7 +130,7 @@ export async function renameTag(tagId: string, name: string): Promise<TagResult>
   return { ok: true, message: "Renamed." };
 }
 
-/** Set a tag's colour, or null to go back to the automatic one. */
+/** Set a tag's color, or null to go back to the automatic one. */
 export async function setTagColor(
   tagId: string,
   color: string | null,
@@ -141,7 +141,7 @@ export async function setTagColor(
     return { ok: false, error: "You cannot change these tags" };
   }
   if (color !== null && !isHexColor(color)) {
-    return { ok: false, error: "Not a colour" };
+    return { ok: false, error: "Not a color" };
   }
 
   await db.from("tags").update({ color }).eq("id", tagId);

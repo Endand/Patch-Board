@@ -1,5 +1,5 @@
 /**
- * The mark is a board: three stacked cards with the left edge coloured, the
+ * The mark is a board: three stacked cards with the left edge colored, the
  * same shape the feedback cards use throughout the app.
  */
 export function Logo({ size = 26 }: { size?: number }) {

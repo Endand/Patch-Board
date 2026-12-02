@@ -1,10 +1,10 @@
 import type { CSSProperties, ReactNode } from "react";
 
-/** The inline style that gives a tag pill its colour. */
+/** The inline style that gives a tag pill its color. */
 export const tagStyle = (color: string) =>
   ({ "--tag": color }) as CSSProperties;
 
-/** A tag shown on a card: coloured dot, #name. */
+/** A tag shown on a card: colored dot, #name. */
 export function TagChip({
   name,
   color,

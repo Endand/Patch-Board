@@ -23,7 +23,7 @@ export const metadata: Metadata = {
     template: "%s · Patch Board",
   },
   description:
-    "Structured, colour coded feedback boards. Anyone can post, no account needed.",
+    "Structured, color coded feedback boards. Anyone can post, no account needed.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

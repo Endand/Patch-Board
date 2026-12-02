@@ -20,7 +20,7 @@ export function ThemeToggle() {
     <div
       className="inline-flex rounded-full border border-edge bg-surface p-0.5"
       role="group"
-      aria-label="Colour theme"
+      aria-label="Color theme"
     >
       {OPTIONS.map((option) => (
         <button
