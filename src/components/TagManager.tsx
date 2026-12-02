@@ -33,6 +33,7 @@ export function TagManager({
   tags,
   inherited = [],
   inheritedFrom,
+  inheritedEditable = false,
   add,
   idPrefix,
 }: {
@@ -42,6 +43,8 @@ export function TagManager({
   /** Tags that come from elsewhere, shown for completeness but not editable. */
   inherited?: EditableTag[];
   inheritedFrom?: { name: string; href: string };
+  /** The viewer runs the place the inherited tags come from, so may edit them here. */
+  inheritedEditable?: boolean;
   add: (prev: TagResult | null, formData: FormData) => Promise<TagResult>;
   idPrefix: string;
 }) {
@@ -59,22 +62,37 @@ export function TagManager({
         <div className="mb-4">
           <p className="mb-1.5 text-xs text-muted">
             From{" "}
-            <Link href={inheritedFrom.href} className="underline underline-offset-2">
+            <Link
+              href={inheritedFrom.href}
+              className="underline underline-offset-2"
+            >
               {inheritedFrom.name}
             </Link>
-            , managed there
+            {inheritedEditable
+              ? ", which you run, so changes here apply to all its boards"
+              : ", managed there"}
           </p>
-          <ul className="flex flex-wrap gap-1.5">
-            {inherited.map((t) => (
-              <li key={t.id}>
-                <TagChip name={t.name} color={t.color}>
-                  {t.uses !== undefined && (
-                    <span className="ml-1 text-muted tabular-nums">{t.uses}</span>
-                  )}
-                </TagChip>
-              </li>
-            ))}
-          </ul>
+          {inheritedEditable ? (
+            <ul className="space-y-1.5">
+              {inherited.map((t) => (
+                <TagRow key={t.id} tag={t} />
+              ))}
+            </ul>
+          ) : (
+            <ul className="flex flex-wrap gap-1.5">
+              {inherited.map((t) => (
+                <li key={t.id}>
+                  <TagChip name={t.name} color={t.color}>
+                    {t.uses !== undefined && (
+                      <span className="ml-1 text-muted tabular-nums">
+                        {t.uses}
+                      </span>
+                    )}
+                  </TagChip>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
 
@@ -88,7 +106,10 @@ export function TagManager({
         <p className="mb-4 text-sm text-muted">No tags of its own yet.</p>
       )}
 
-      <form action={action} className="flex flex-wrap gap-2 border-t border-edge pt-4">
+      <form
+        action={action}
+        className="flex flex-wrap gap-2 border-t border-edge pt-4"
+      >
         <input
           id={`${idPrefix}-new`}
           name="name"
@@ -241,17 +262,28 @@ function ColorControl({ tag }: { tag: EditableTag }) {
 
   const save = (next: string | null) => {
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(async () => {
-      const r = await setTagColor(tag.id, next);
-      setError(r.ok ? null : r.error);
-    }, next === null ? 0 : 450);
+    timer.current = setTimeout(
+      async () => {
+        const r = await setTagColor(tag.id, next);
+        setError(r.ok ? null : r.error);
+      },
+      next === null ? 0 : 450,
+    );
   };
 
   return (
     <span className="flex items-center gap-1">
-      <label className="relative size-5 cursor-pointer overflow-hidden rounded-full border border-edge-strong">
-        <span className="sr-only">Colour for {tag.name}</span>
-        <span aria-hidden className="absolute inset-0" style={{ background: color }} />
+      <label
+        title={`Change the colour of ${tag.name}`}
+        className="relative flex cursor-pointer items-center gap-1.5 rounded-full border border-edge px-1.5 py-0.5 text-[11px] text-muted hover:border-edge-strong hover:text-foreground focus-within:border-edge-strong"
+      >
+        <span
+          aria-hidden
+          className="size-3.5 rounded-full border border-edge-strong"
+          style={{ background: color }}
+        />
+        <span>Colour</span>
+        <span className="sr-only"> for {tag.name}</span>
         <input
           type="color"
           value={color}

@@ -6,6 +6,8 @@ import { accountsById, currentAccount } from "@/lib/auth";
 import type { Board } from "@/lib/cards";
 import { OrgSettings } from "./OrgSettings";
 import { OrgDefaultTemplate } from "./OrgDefaultTemplate";
+import { ContributorManager } from "@/components/ContributorManager";
+import { addContributor, removeContributor } from "@/app/contributors/actions";
 import { TagManager } from "@/components/TagManager";
 import { addTag } from "@/app/tags/actions";
 import { tagsFor } from "@/lib/tags";
@@ -77,7 +79,9 @@ export default async function OrgSettingsPage({
     : null;
   const templateChoices = [
     ...choosable,
-    ...(current && !choosable.some((t) => t.id === current.id) ? [current] : []),
+    ...(current && !choosable.some((t) => t.id === current.id)
+      ? [current]
+      : []),
   ].map((t) => ({ id: t.id, name: t.name }));
   const contributors = rankContributors(
     await cardFactsFor(boardsInOrg.map((b) => b.id)),
@@ -89,9 +93,22 @@ export default async function OrgSettingsPage({
   );
   const label = (id: string) => people.get(id)?.label ?? "Unknown account";
 
+  const { data: contribRows } = await db
+    .from("org_contributors")
+    .select("user_id")
+    .eq("org_id", org.id);
+  const contribIds = (contribRows ?? []).map((r) => r.user_id as string);
+  const contribLabels = await accountsById(contribIds);
+
   const admins = [
     ...(org.owner_user_id
-      ? [{ id: org.owner_user_id, label: label(org.owner_user_id), primary: true }]
+      ? [
+          {
+            id: org.owner_user_id,
+            label: label(org.owner_user_id),
+            primary: true,
+          },
+        ]
       : []),
     ...adminIds.map((id) => ({ id, label: label(id), primary: false })),
   ];
@@ -123,6 +140,19 @@ export default async function OrgSettingsPage({
       />
 
       <div className="mt-10">
+        <ContributorManager
+          idPrefix="pb-org-contrib"
+          description={`People who work on feedback across every board in ${org.name} without running it. They can see and post on its boards, private ones included, and take feedback onto their to-do list. They cannot change settings or moderate. They need an account.`}
+          people={contribIds.map((id) => ({
+            id,
+            label: contribLabels.get(id)?.label ?? "Unknown account",
+          }))}
+          add={addContributor.bind(null, "org", org.id)}
+          remove={removeContributor.bind(null, "org", org.id)}
+        />
+      </div>
+
+      <div className="mt-10">
         <TagManager
           idPrefix="pb-org-tags"
           description={`Available on every board in ${org.name}. A board can add its own on top in its settings.`}
@@ -140,7 +170,7 @@ export default async function OrgSettingsPage({
       </div>
 
       <section className="mt-12">
-        <h2 className="mb-1 text-lg font-medium">Contributors</h2>
+        <h2 className="mb-1 text-lg font-medium">Feedback givers</h2>
         <p className="mb-4 text-sm text-muted">
           Feedback added up across all {boardsInOrg.length}{" "}
           {boardsInOrg.length === 1 ? "board" : "boards"} in {org.name},

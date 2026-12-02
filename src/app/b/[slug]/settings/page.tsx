@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { db } from "@/lib/supabase";
-import { grantFor, isOwner, loadBoard } from "@/lib/access";
+import { administersOrg, grantFor, isOwner, loadBoard } from "@/lib/access";
+import { ContributorManager } from "@/components/ContributorManager";
+import { addContributor, removeContributor } from "@/app/contributors/actions";
 import { accountsById, currentAccount } from "@/lib/auth";
 import type { Card, Section } from "@/lib/cards";
 import { BoardSettings } from "./BoardSettings";
@@ -93,7 +95,11 @@ export default async function SettingsPage({
         customColor: t.customColor,
         uses: uses.get(t.id) ?? 0,
       }));
-  const boardTags = allTags.map((t) => ({ id: t.id, name: t.name, color: t.color }));
+  const boardTags = allTags.map((t) => ({
+    id: t.id,
+    name: t.name,
+    color: t.color,
+  }));
 
   const adminIds = (adminRows ?? []).map((r) => r.user_id as string);
   const people = await accountsById(
@@ -108,8 +114,42 @@ export default async function SettingsPage({
         .from("organizations")
         .select("slug, name, owner_user_id")
         .eq("id", board.org_id)
-        .maybeSingle<{ slug: string; name: string; owner_user_id: string | null }>()
+        .maybeSingle<{
+          slug: string;
+          name: string;
+          owner_user_id: string | null;
+        }>()
     : { data: null };
+  // Contributors: this board's own, and the organization's, which apply here.
+  const [{ data: boardContribRows }, { data: orgContribRows }] =
+    await Promise.all([
+      db.from("board_contributors").select("user_id").eq("board_id", board.id),
+      board.org_id
+        ? db
+            .from("org_contributors")
+            .select("user_id")
+            .eq("org_id", board.org_id)
+        : Promise.resolve({ data: [] }),
+    ]);
+  const boardContribIds = (boardContribRows ?? []).map(
+    (r) => r.user_id as string,
+  );
+  const orgContribIds = (orgContribRows ?? []).map((r) => r.user_id as string);
+  const contribLabels = await accountsById([
+    ...boardContribIds,
+    ...orgContribIds,
+  ]);
+  const contribPerson = (id: string) => ({
+    id,
+    label: contribLabels.get(id)?.label ?? "Unknown account",
+  });
+
+  // Org tags are edited where the org is run, but an org admin looking at one
+  // of its boards can edit them right here rather than going elsewhere.
+  const orgTagsEditable = Boolean(
+    me && board.org_id && (await administersOrg(board.org_id, me.id)),
+  );
+
   const { data: orgAdminRows } = board.org_id
     ? await db.from("org_admins").select("user_id").eq("org_id", board.org_id)
     : { data: [] };
@@ -128,7 +168,13 @@ export default async function SettingsPage({
 
   const admins = [
     ...(board.owner_user_id
-      ? [{ id: board.owner_user_id, label: label(board.owner_user_id), primary: true }]
+      ? [
+          {
+            id: board.owner_user_id,
+            label: label(board.owner_user_id),
+            primary: true,
+          },
+        ]
       : []),
     ...adminIds.map((id) => ({ id, label: label(id), primary: false })),
   ];
@@ -167,13 +213,32 @@ export default async function SettingsPage({
       />
 
       <div className="mt-10">
+        <ContributorManager
+          idPrefix="pb-board-contrib"
+          description="People who work on this board's feedback without running it. They can see and post on the board even if it is private, and take feedback onto their to-do list, which marks it acknowledged and then fixed. They cannot change settings or moderate. They need an account."
+          people={boardContribIds.map(contribPerson)}
+          inherited={orgContribIds.map(contribPerson)}
+          inheritedFrom={
+            org
+              ? { name: org.name, href: `/o/${org.slug}/settings` }
+              : undefined
+          }
+          add={addContributor.bind(null, "board", board.id)}
+          remove={removeContributor.bind(null, "board", board.id)}
+        />
+      </div>
+
+      <div className="mt-10">
         <TagManager
           idPrefix="pb-board-tags"
           description="What a piece of feedback is about, separate from its type. Posters can choose one when they write, and anyone can filter by it."
           tags={withUses("board")}
           inherited={withUses("org")}
+          inheritedEditable={orgTagsEditable}
           inheritedFrom={
-            org ? { name: org.name, href: `/o/${org.slug}/settings` } : undefined
+            org
+              ? { name: org.name, href: `/o/${org.slug}/settings` }
+              : undefined
           }
           add={addTag.bind(null, "board", board.id)}
         />
@@ -201,7 +266,7 @@ export default async function SettingsPage({
       </div>
 
       <section className="mt-12">
-        <h2 className="mb-1 text-lg font-medium">Contributors</h2>
+        <h2 className="mb-1 text-lg font-medium">Feedback givers</h2>
         <p className="mb-4 text-sm text-muted">
           Who has given the most feedback on this board, counting the cards that
           exist now. Names are typed by whoever posts, not verified, and match

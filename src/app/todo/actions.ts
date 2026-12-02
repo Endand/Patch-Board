@@ -3,31 +3,34 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/supabase";
 import { currentAccount } from "@/lib/auth";
-import { grantFor, isOwner, loadBoard, type BoardRow } from "@/lib/access";
+import { canTakeOn, loadBoard, type BoardRow } from "@/lib/access";
 
 export type TodoResult = { ok: true; message?: string } | { ok: false; error: string };
 
 /**
- * The status side of the to-do list:
+ * The status side of the to-do list, open to a board's admins and its
+ * contributors:
  *
  *   add feedback to your list   -> acknowledged
  *   tick it off                 -> fixed
  *   untick it                   -> acknowledged
  *   take it off before finishing -> open again, unless someone else has it
  *
- * Changing a card's status is an admin action, so all of this needs the
- * person to run the board the card is on, checked each time rather than
- * remembered from when they added it.
+ * Each step checks the person still admins or contributes to the board the
+ * card is on, rather than trusting whatever was true when they added it.
  */
 
-async function adminBoardById(boardId: string): Promise<BoardRow | null> {
+async function workableBoard(
+  boardId: string,
+  userId: string,
+): Promise<BoardRow | null> {
   const { data } = await db
     .from("boards")
     .select("slug")
     .eq("id", boardId)
     .maybeSingle<{ slug: string }>();
   const board = data ? await loadBoard(data.slug) : null;
-  return board && isOwner(await grantFor(board)) ? board : null;
+  return board && (await canTakeOn(board, userId)) ? board : null;
 }
 
 /** A status change, deliberately not stamped as an edit to the wording. */
@@ -66,8 +69,11 @@ export async function addCardToTodo(
   if (!account) return { ok: false, error: "Sign in to keep a to-do list" };
 
   const board = await loadBoard(slug);
-  if (!board || !isOwner(await grantFor(board))) {
-    return { ok: false, error: "Only this board's admins can take on its feedback" };
+  if (!board || !(await canTakeOn(board, account.id))) {
+    return {
+      ok: false,
+      error: "Only this board's admins and contributors can take on its feedback",
+    };
   }
 
   const { data: card } = await db
@@ -132,11 +138,14 @@ export async function setTodoDone(todoId: string, done: boolean): Promise<TodoRe
     return { ok: true };
   }
 
-  const board = entry.board_id ? await adminBoardById(entry.board_id) : null;
+  const board = entry.board_id
+    ? await workableBoard(entry.board_id, account.id)
+    : null;
   if (!board) {
     return {
       ok: false,
-      error: "You no longer run that board, so its feedback cannot be marked from here.",
+      error:
+        "You are no longer an admin or contributor on that board, so its feedback cannot be marked from here.",
     };
   }
 
@@ -159,7 +168,7 @@ export async function removeTodo(todoId: string): Promise<TodoResult> {
   // moved on to fixed or won't fix in the meantime.
   let slug: string | undefined;
   if (entry.card_id && entry.board_id) {
-    const board = await adminBoardById(entry.board_id);
+    const board = await workableBoard(entry.board_id, account.id);
     slug = board?.slug;
     const { data: card } = await db
       .from("cards")

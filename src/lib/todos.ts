@@ -114,3 +114,27 @@ export async function openTodoCount(userId: string): Promise<number> {
   const entries = await loadTodos(userId);
   return entries.filter((e) => !e.done).length;
 }
+
+/**
+ * Whether the To-do list is any use to this account: they run or contribute
+ * to at least one board or organization, or already have something on it.
+ */
+export async function todoEligible(userId: string): Promise<boolean> {
+  const any = async (table: string, column: string) => {
+    const { count } = await db
+      .from(table)
+      .select(column, { count: "exact", head: true })
+      .eq(column, userId);
+    return Boolean(count);
+  };
+  const checks = await Promise.all([
+    any("boards", "owner_user_id"),
+    any("organizations", "owner_user_id"),
+    any("board_admins", "user_id"),
+    any("org_admins", "user_id"),
+    any("board_contributors", "user_id"),
+    any("org_contributors", "user_id"),
+    any("todos", "user_id"),
+  ]);
+  return checks.some(Boolean);
+}

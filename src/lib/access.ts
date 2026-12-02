@@ -105,6 +105,11 @@ export async function grantFor(board: BoardRow): Promise<Grant> {
   const account = await currentAccount();
   if (account && (await administers(board, account.id))) return "owner";
 
+  // Contributors work on the board, so they can always see and post on it,
+  // private or not, without needing its password.
+  const fromRole: Grant =
+    account && (await contributes(board, account.id)) ? "write" : "none";
+
   const jar = await cookies();
 
   const boardCookie = readCookieGrant(
@@ -132,7 +137,55 @@ export async function grantFor(board: BoardRow): Promise<Grant> {
         ? "read"
         : "none";
 
-  return highest(base, fromBoard, fromOrg === "owner" ? "write" : fromOrg);
+  return highest(
+    base,
+    fromRole,
+    fromBoard,
+    fromOrg === "owner" ? "write" : fromOrg,
+  );
+}
+
+/**
+ * Whether an account contributes to this board, directly or through its
+ * organization. Contributors are not admins: this grants seeing, posting and
+ * taking feedback onto a to-do list, and nothing else.
+ */
+export async function contributes(
+  board: { id: string; org_id: string | null },
+  userId: string,
+): Promise<boolean> {
+  const { data } = await db
+    .from("board_contributors")
+    .select("user_id")
+    .eq("board_id", board.id)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (data) return true;
+  return board.org_id ? contributesToOrg(board.org_id, userId) : false;
+}
+
+export async function contributesToOrg(
+  orgId: string,
+  userId: string,
+): Promise<boolean> {
+  const { data } = await db
+    .from("org_contributors")
+    .select("user_id")
+    .eq("org_id", orgId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  return Boolean(data);
+}
+
+/**
+ * Who may take a board's feedback onto their to-do list, which moves its
+ * status along: the board's admins and its contributors.
+ */
+export async function canTakeOn(
+  board: BoardRow,
+  userId: string,
+): Promise<boolean> {
+  return (await administers(board, userId)) || (await contributes(board, userId));
 }
 
 /**
@@ -199,6 +252,8 @@ export async function loadOrg(slug: string): Promise<OrgRow | null> {
 export async function grantForOrg(org: OrgRow): Promise<Grant> {
   const account = await currentAccount();
   if (account && (await administersOrg(org.id, account.id))) return "owner";
+  // An organization's contributors see every board in it.
+  if (account && (await contributesToOrg(org.id, account.id))) return "write";
 
   const jar = await cookies();
   return readCookieGrant(

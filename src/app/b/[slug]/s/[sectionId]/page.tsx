@@ -1,7 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/supabase";
-import { canRead, canWrite, grantFor, isOwner, loadBoard } from "@/lib/access";
+import {
+  canRead,
+  canTakeOn,
+  canWrite,
+  grantFor,
+  isOwner,
+  loadBoard,
+} from "@/lib/access";
 import type { Card, Section } from "@/lib/cards";
 import { CardComposer } from "@/components/CardComposer";
 import { SectionCards } from "@/components/SectionCards";
@@ -58,12 +65,18 @@ export default async function SectionPage({
 
   const cards = (cardRows ?? []) as Card[];
   const writable = canWrite(grant);
-  const tags = (await tagsForBoard(board)).map((t) => ({ id: t.id, name: t.name, color: t.color }));
+  const tags = (await tagsForBoard(board)).map((t) => ({
+    id: t.id,
+    name: t.name,
+    color: t.color,
+  }));
 
   // A to-do list belongs to an account, so an admin who unlocked the board
   // with its owner secret rather than signing in does not get one.
-  const account = isOwner(grant) ? await currentAccount() : null;
-  const todoIds = account ? await todoCardIds(account.id, board.id) : null;
+  const account = await currentAccount();
+  const canTake = account ? await canTakeOn(board, account.id) : false;
+  const todoIds =
+    account && canTake ? await todoCardIds(account.id, board.id) : null;
 
   return (
     <main className="mx-auto w-full max-w-3xl px-6 py-12">
