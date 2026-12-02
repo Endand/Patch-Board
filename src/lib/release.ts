@@ -5,17 +5,22 @@ import { canTakeOn, loadBoard } from "@/lib/access";
 /**
  * Hand back someone's unfinished work after they lose a role.
  *
- * For every board given where they can no longer take on feedback (they may
- * still be able to through another role, in which case nothing changes),
- * their unfinished feedback entries come off their to-do list and the cards
+ * Removed from an organization: for every board in it where they can no
+ * longer take on feedback, their unfinished feedback entries come off their to-do list and the cards
  * go back to open, unless someone else still has them on their list. Finished
- * work stays finished, and their personal notes are left alone.
+ * work stays finished, and their personal notes are left alone. A board they
+ * still work on through another role is left as it is.
+ *
+ * Removed from one board (`fromBoard`): the same happens on that board even
+ * if the organization still gives them access, since being taken off the
+ * board is a decision about that board's work.
  *
  * Returns the slugs of the boards that changed, for revalidating.
  */
 export async function releaseTodos(
   userId: string,
   boardIds: string[],
+  { fromBoard = false }: { fromBoard?: boolean } = {},
 ): Promise<string[]> {
   if (boardIds.length === 0) return [];
 
@@ -37,7 +42,8 @@ export async function releaseTodos(
       .eq("id", boardId)
       .maybeSingle<{ slug: string }>();
     const board = row ? await loadBoard(row.slug) : null;
-    if (!board || (await canTakeOn(board, userId))) continue;
+    if (!board) continue;
+    if (!fromBoard && (await canTakeOn(board, userId))) continue;
     released.push(board.slug);
     releasedIds.add(boardId);
   }

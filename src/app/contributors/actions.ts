@@ -15,8 +15,7 @@ import {
 } from "@/lib/access";
 
 export type ContributorResult =
-  | { ok: true; message?: string }
-  | { ok: false; error: string };
+  { ok: true; message?: string } | { ok: false; error: string };
 
 type Scope = "org" | "board";
 
@@ -64,7 +63,8 @@ export async function addContributor(
   if (!person) {
     return {
       ok: false,
-      error: "Nobody by that name has signed in to Patch Board yet. They need an account first.",
+      error:
+        "Nobody by that name has signed in to Patch Board yet. They need an account first.",
     };
   }
 
@@ -91,7 +91,8 @@ export async function addContributor(
     user_id: person.id,
     added_by: me?.id ?? null,
   });
-  if (error) return { ok: false, error: `${person.label} is already a contributor` };
+  if (error)
+    return { ok: false, error: `${person.label} is already a contributor` };
 
   revalidatePath("/", "layout");
   return {
@@ -119,7 +120,8 @@ export async function removeContributor(
     .eq("user_id", userId);
 
   // Their unfinished feedback goes back to open for someone else to pick up.
-  await releaseTodos(userId, scope === "org" ? await orgBoardIds(ownerId) : [ownerId]);
+  if (scope === "org") await releaseTodos(userId, await orgBoardIds(ownerId));
+  else await releaseTodos(userId, [ownerId], { fromBoard: true });
   revalidatePath("/", "layout");
   return { ok: true, message: "Removed." };
 }

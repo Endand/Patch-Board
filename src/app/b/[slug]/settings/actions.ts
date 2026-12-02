@@ -240,7 +240,7 @@ export async function removeAdmin(
   if (error) return { ok: false, error: "Could not remove that admin" };
 
   // Their unfinished feedback goes back to open for someone else to pick up.
-  await releaseTodos(userId, [auth.board.id]);
+  await releaseTodos(userId, [auth.board.id], { fromBoard: true });
   revalidatePath("/", "layout");
   return { ok: true, message: "Admin removed." };
 }
