@@ -118,6 +118,15 @@ an organization's apply to all its boards, a board can add its own, and a
 template's are copied onto each new board made from it, except any the
 organization already has by that name.
 
+## To-do list
+
+Anyone signed in has a personal to-do list. An admin can add a piece of
+feedback from any board they run: adding it marks the feedback acknowledged,
+ticking it off marks it fixed, and taking it off before finishing returns it
+to open unless another admin also has it. A feedback entry is done whenever
+its card is fixed, so a status changed on the board shows on every list that
+holds it. Personal entries that are not feedback can be added too.
+
 ## Contributors
 
 Admins can narrow a board or move page to one person's feedback, and see who

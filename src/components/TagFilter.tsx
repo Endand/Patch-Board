@@ -1,6 +1,7 @@
 "use client";
 
 import type { BoardTag, Card } from "@/lib/cards";
+import { tagStyle } from "@/components/TagChip";
 
 /** The key used for cards that carry no tag, so they can be filtered too. */
 export const UNTAGGED = "";
@@ -40,8 +41,10 @@ export function TagFilter({
   }
 
   const options = [
-    ...tags.map((t) => ({ id: t.id, label: `#${t.name}` })),
-    ...(counts.get(UNTAGGED) ? [{ id: UNTAGGED, label: "Untagged" }] : []),
+    ...tags.map((t) => ({ id: t.id, label: `#${t.name}`, color: t.color })),
+    ...(counts.get(UNTAGGED)
+      ? [{ id: UNTAGGED, label: "Untagged", color: null as string | null }]
+      : []),
   ].filter((o) => (counts.get(o.id) ?? 0) > 0 || chosen.has(o.id));
 
   if (options.length === 0) return null;
@@ -56,14 +59,18 @@ export function TagFilter({
             type="button"
             onClick={() => onToggle(o.id)}
             aria-pressed={on}
-            className={`rounded-full border px-2.5 py-1 text-xs transition ${
-              on
-                ? "border-foreground bg-foreground font-medium text-background"
-                : chosen.size > 0
-                  ? "border-edge text-muted hover:text-foreground"
-                  : "border-edge-strong text-foreground hover:border-foreground"
-            }`}
+            style={o.color ? tagStyle(o.color) : undefined}
+            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs transition ${
+              o.color
+                ? "tag-pill"
+                : on
+                  ? "border-2 border-foreground font-semibold"
+                  : "border border-dashed border-edge-strong"
+            } ${chosen.size > 0 && !on ? "opacity-45 hover:opacity-80" : ""}`}
           >
+            {o.color && (
+              <span aria-hidden className="tag-dot size-1.5 rounded-full" />
+            )}
             {o.label}
             <span className="ml-1.5 tabular-nums opacity-70">
               {counts.get(o.id) ?? 0}

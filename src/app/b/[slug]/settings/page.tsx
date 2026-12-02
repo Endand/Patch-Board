@@ -15,6 +15,7 @@ import {
   setSectionHidden,
 } from "./sections";
 import { ClearFeedback } from "./ClearFeedback";
+import { todoCardIds } from "@/lib/todos";
 import { TagManager } from "@/components/TagManager";
 import { addTag } from "@/app/tags/actions";
 import { tagsForBoard } from "@/lib/tags";
@@ -85,8 +86,14 @@ export default async function SettingsPage({
   const withUses = (scope: "org" | "board") =>
     allTags
       .filter((t) => t.scope === scope)
-      .map((t) => ({ id: t.id, name: t.name, uses: uses.get(t.id) ?? 0 }));
-  const boardTags = allTags.map((t) => ({ id: t.id, name: t.name }));
+      .map((t) => ({
+        id: t.id,
+        name: t.name,
+        color: t.color,
+        customColor: t.customColor,
+        uses: uses.get(t.id) ?? 0,
+      }));
+  const boardTags = allTags.map((t) => ({ id: t.id, name: t.name, color: t.color }));
 
   const adminIds = (adminRows ?? []).map((r) => r.user_id as string);
   const people = await accountsById(
@@ -221,6 +228,7 @@ export default async function SettingsPage({
           sections={sections}
           sectionNames={Object.fromEntries(sectionNames)}
           tags={boardTags}
+          todoIds={me ? await todoCardIds(me.id, board.id) : null}
         />
         {cards.length > 0 && <ClearFeedback slug={slug} count={cards.length} />}
       </section>

@@ -5,6 +5,8 @@ import { canRead, canWrite, grantFor, isOwner, loadBoard } from "@/lib/access";
 import type { Card, Section } from "@/lib/cards";
 import { CardComposer } from "@/components/CardComposer";
 import { SectionCards } from "@/components/SectionCards";
+import { currentAccount } from "@/lib/auth";
+import { todoCardIds } from "@/lib/todos";
 import { tagsForBoard } from "@/lib/tags";
 import { PasswordGate } from "@/components/PasswordGate";
 import { ClearSection } from "@/components/ClearSection";
@@ -56,7 +58,12 @@ export default async function SectionPage({
 
   const cards = (cardRows ?? []) as Card[];
   const writable = canWrite(grant);
-  const tags = (await tagsForBoard(board)).map((t) => ({ id: t.id, name: t.name }));
+  const tags = (await tagsForBoard(board)).map((t) => ({ id: t.id, name: t.name, color: t.color }));
+
+  // A to-do list belongs to an account, so an admin who unlocked the board
+  // with its owner secret rather than signing in does not get one.
+  const account = isOwner(grant) ? await currentAccount() : null;
+  const todoIds = account ? await todoCardIds(account.id, board.id) : null;
 
   return (
     <main className="mx-auto w-full max-w-3xl px-6 py-12">
@@ -122,12 +129,14 @@ export default async function SectionPage({
         </div>
       ) : (
         <SectionCards
+          viewKey={`${slug}:${section.id}`}
           slug={slug}
           cards={cards}
           sections={(allSections ?? []) as Section[]}
           tags={tags}
           canVote={writable}
           isOwner={isOwner(grant)}
+          todoIds={todoIds}
         />
       )}
     </main>

@@ -96,6 +96,12 @@ export function CardComposer({
         </div>
       </fieldset>
 
+      {tags.length > 0 && (
+        <div className="mt-2">
+          <TagPicker id={`pb-compose-tag-${sectionId}`} tags={tags} />
+        </div>
+      )}
+
       <input
         name="title"
         required
@@ -112,11 +118,6 @@ export function CardComposer({
           placeholder={label("Details", fields.body)}
           className="mt-2 w-full resize-y rounded border border-edge bg-background px-3 py-2 text-sm outline-none focus:border-edge-strong"
         />
-      )}
-      {tags.length > 0 && (
-        <div className="mt-2">
-          <TagPicker id={`pb-compose-tag-${sectionId}`} tags={tags} />
-        </div>
       )}
       {(fields.mediaUrl !== "hidden" || fields.authorName !== "hidden") && (
         <div className="mt-2 grid gap-2 sm:grid-cols-2">

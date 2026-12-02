@@ -59,7 +59,13 @@ export default async function OrgSettingsPage({
         .from("cards")
         .select("id", { count: "exact", head: true })
         .eq("tag_id", t.id);
-      return { id: t.id, name: t.name, uses: count ?? 0 };
+      return {
+        id: t.id,
+        name: t.name,
+        color: t.color,
+        customColor: t.customColor,
+        uses: count ?? 0,
+      };
     }),
   );
 

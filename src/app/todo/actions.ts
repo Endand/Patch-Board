@@ -1,0 +1,180 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { db } from "@/lib/supabase";
+import { currentAccount } from "@/lib/auth";
+import { grantFor, isOwner, loadBoard, type BoardRow } from "@/lib/access";
+
+export type TodoResult = { ok: true; message?: string } | { ok: false; error: string };
+
+/**
+ * The status side of the to-do list:
+ *
+ *   add feedback to your list   -> acknowledged
+ *   tick it off                 -> fixed
+ *   untick it                   -> acknowledged
+ *   take it off before finishing -> open again, unless someone else has it
+ *
+ * Changing a card's status is an admin action, so all of this needs the
+ * person to run the board the card is on, checked each time rather than
+ * remembered from when they added it.
+ */
+
+async function adminBoardById(boardId: string): Promise<BoardRow | null> {
+  const { data } = await db
+    .from("boards")
+    .select("slug")
+    .eq("id", boardId)
+    .maybeSingle<{ slug: string }>();
+  const board = data ? await loadBoard(data.slug) : null;
+  return board && isOwner(await grantFor(board)) ? board : null;
+}
+
+/** A status change, deliberately not stamped as an edit to the wording. */
+async function setStatus(cardId: string, status: string) {
+  await db.from("cards").update({ status }).eq("id", cardId);
+}
+
+function refresh(boardSlug?: string) {
+  revalidatePath("/todo");
+  if (boardSlug) revalidatePath(`/b/${boardSlug}`, "layout");
+  // The header shows how many are left.
+  revalidatePath("/", "layout");
+}
+
+async function ownEntry(todoId: string, userId: string) {
+  const { data } = await db
+    .from("todos")
+    .select("id, kind, card_id, board_id, done")
+    .eq("id", todoId)
+    .eq("user_id", userId)
+    .maybeSingle<{
+      id: string;
+      kind: "card" | "custom";
+      card_id: string | null;
+      board_id: string | null;
+      done: boolean;
+    }>();
+  return data;
+}
+
+export async function addCardToTodo(
+  slug: string,
+  cardId: string,
+): Promise<TodoResult> {
+  const account = await currentAccount();
+  if (!account) return { ok: false, error: "Sign in to keep a to-do list" };
+
+  const board = await loadBoard(slug);
+  if (!board || !isOwner(await grantFor(board))) {
+    return { ok: false, error: "Only this board's admins can take on its feedback" };
+  }
+
+  const { data: card } = await db
+    .from("cards")
+    .select("id, title, status")
+    .eq("id", cardId)
+    .eq("board_id", board.id)
+    .maybeSingle<{ id: string; title: string; status: string }>();
+  if (!card) return { ok: false, error: "Feedback not found" };
+
+  const { error } = await db.from("todos").insert({
+    user_id: account.id,
+    kind: "card",
+    card_id: card.id,
+    board_id: board.id,
+    title: card.title,
+  });
+  // The unique index refuses a second copy, which is fine to report plainly.
+  if (error) return { ok: false, error: "Already on your to-do list" };
+
+  if (card.status !== "acknowledged") await setStatus(card.id, "acknowledged");
+
+  refresh(slug);
+  return { ok: true, message: "Added to your to-do list." };
+}
+
+export async function addCustomTodo(
+  _prev: TodoResult | null,
+  formData: FormData,
+): Promise<TodoResult> {
+  const account = await currentAccount();
+  if (!account) return { ok: false, error: "Sign in to keep a to-do list" };
+
+  const title = String(formData.get("title") ?? "").trim();
+  if (!title) return { ok: false, error: "Write what needs doing" };
+  if (title.length > 300) return { ok: false, error: "Keep it under 300 characters" };
+
+  const { error } = await db
+    .from("todos")
+    .insert({ user_id: account.id, kind: "custom", title });
+  if (error) return { ok: false, error: "Could not add that" };
+
+  refresh();
+  return { ok: true };
+}
+
+export async function setTodoDone(todoId: string, done: boolean): Promise<TodoResult> {
+  const account = await currentAccount();
+  if (!account) return { ok: false, error: "Sign in first" };
+
+  const entry = await ownEntry(todoId, account.id);
+  if (!entry) return { ok: false, error: "Not on your list" };
+
+  // Personal notes, and feedback that has since been deleted, keep their own
+  // tick.
+  if (entry.kind === "custom" || !entry.card_id) {
+    await db
+      .from("todos")
+      .update({ done, done_at: done ? new Date().toISOString() : null })
+      .eq("id", entry.id);
+    refresh();
+    return { ok: true };
+  }
+
+  const board = entry.board_id ? await adminBoardById(entry.board_id) : null;
+  if (!board) {
+    return {
+      ok: false,
+      error: "You no longer run that board, so its feedback cannot be marked from here.",
+    };
+  }
+
+  await setStatus(entry.card_id, done ? "fixed" : "acknowledged");
+  refresh(board.slug);
+  return { ok: true };
+}
+
+export async function removeTodo(todoId: string): Promise<TodoResult> {
+  const account = await currentAccount();
+  if (!account) return { ok: false, error: "Sign in first" };
+
+  const entry = await ownEntry(todoId, account.id);
+  if (!entry) return { ok: false, error: "Not on your list" };
+
+  await db.from("todos").delete().eq("id", entry.id);
+
+  // Taking feedback off the list before finishing it hands it back: it goes
+  // back to open, unless another admin still has it on theirs, or it has
+  // moved on to fixed or won't fix in the meantime.
+  let slug: string | undefined;
+  if (entry.card_id && entry.board_id) {
+    const board = await adminBoardById(entry.board_id);
+    slug = board?.slug;
+    const { data: card } = await db
+      .from("cards")
+      .select("status")
+      .eq("id", entry.card_id)
+      .maybeSingle<{ status: string }>();
+    const { count } = await db
+      .from("todos")
+      .select("id", { count: "exact", head: true })
+      .eq("card_id", entry.card_id);
+    if (board && card?.status === "acknowledged" && !count) {
+      await setStatus(entry.card_id, "open");
+    }
+  }
+
+  refresh(slug);
+  return { ok: true };
+}

@@ -57,6 +57,8 @@ export default async function TemplatePage({
   const templateTags = (await tagsFor("template", template.id)).map((t) => ({
     id: t.id,
     name: t.name,
+    color: t.color,
+    customColor: t.customColor,
   }));
 
   return (

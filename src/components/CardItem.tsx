@@ -15,12 +15,15 @@ import { setVoted, useClientKey, useHasVoted } from "@/lib/identity";
 import { CardEditForm } from "@/components/CardEditForm";
 import { MediaEmbed } from "@/components/MediaEmbed";
 import { StatusTitle } from "@/components/StatusTitle";
+import { TodoButton } from "@/components/TodoButton";
+import { TagChip } from "@/components/TagChip";
 
 export function CardItem({
   card,
   slug,
   sections,
   tags = [],
+  todo = null,
   canVote,
   isOwner,
 }: {
@@ -28,6 +31,8 @@ export function CardItem({
   slug: string;
   sections: Section[];
   tags?: BoardTag[];
+  /** Set for signed in admins: whether this card is on their list. */
+  todo?: { inList: boolean } | null;
   canVote: boolean;
   isOwner: boolean;
 }) {
@@ -61,11 +66,7 @@ export function CardItem({
             <span aria-hidden>{meta.glyph}</span>
             {meta.label}
           </span>
-          {tag && (
-            <span className="rounded-full border border-edge-strong px-2 py-0.5 text-[11px]">
-              #{tag.name}
-            </span>
-          )}
+          {tag && <TagChip name={tag.name} color={tag.color} size="xs" />}
           {card.status !== "open" && (
             <span className="rounded-full border border-edge px-2 py-0.5 text-[11px] text-muted">
               {STATUS_LABEL[card.status]}
@@ -128,11 +129,17 @@ export function CardItem({
             </span>
           )}
 
+          {todo && !editing && (
+            <span className="ml-auto">
+              <TodoButton slug={slug} cardId={card.id} inTodo={todo.inList} />
+            </span>
+          )}
+
           {isOwner && !editing && (
             <button
               type="button"
               onClick={() => setEditing(true)}
-              className="ml-auto hover:text-foreground"
+              className={`${todo ? "" : "ml-auto "}hover:text-foreground`}
             >
               Edit
             </button>

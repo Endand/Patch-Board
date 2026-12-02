@@ -110,7 +110,7 @@ export type Card = {
 };
 
 /** A tag as the browser sees it: enough to pick, show and filter by. */
-export type BoardTag = { id: string; name: string };
+export type BoardTag = { id: string; name: string; color: string };
 
 /** Sections in board order, bundled under their group header. */
 export function groupSections(sections: Section[]) {
@@ -144,4 +144,24 @@ const DATE_FORMAT = new Intl.DateTimeFormat("en-GB", {
 
 export function formatDate(iso: string): string {
   return DATE_FORMAT.format(new Date(iso));
+}
+
+/**
+ * Where feedback stands, as a sort order: what still needs doing first, what
+ * is settled last. Open, then acknowledged, then fixed, then won't fix.
+ */
+const PROGRESS: Record<CardStatus, number> = {
+  open: 0,
+  acknowledged: 1,
+  fixed: 2,
+  wontfix: 3,
+};
+
+/** Unfinished first; within the same status, most voted, then newest. */
+export function byProgress(a: Card, b: Card): number {
+  return (
+    PROGRESS[a.status] - PROGRESS[b.status] ||
+    b.vote_count - a.vote_count ||
+    b.created_at.localeCompare(a.created_at)
+  );
 }

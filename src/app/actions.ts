@@ -358,9 +358,11 @@ export async function setCardStatus(
     return { ok: false, error: "Unknown status" };
   }
 
+  // Not stamped as an edit: "edited" on a card means its wording changed,
+  // and marking feedback fixed is not rewriting what someone said.
   await db
     .from("cards")
-    .update({ status, updated_at: new Date().toISOString() })
+    .update({ status })
     .eq("id", cardId)
     .eq("board_id", auth.board.id);
 

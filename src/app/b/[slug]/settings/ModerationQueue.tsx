@@ -12,6 +12,8 @@ import {
   type Section,
 } from "@/lib/cards";
 import { CardEditForm } from "@/components/CardEditForm";
+import { TodoButton } from "@/components/TodoButton";
+import { TagChip } from "@/components/TagChip";
 
 export function ModerationQueue({
   slug,
@@ -19,12 +21,14 @@ export function ModerationQueue({
   sections,
   sectionNames,
   tags = [],
+  todoIds = null,
 }: {
   slug: string;
   cards: Card[];
   sections: Section[];
   sectionNames: Record<string, string>;
   tags?: BoardTag[];
+  todoIds?: string[] | null;
 }) {
   if (cards.length === 0) {
     return <p className="text-sm text-muted">Nothing posted yet.</p>;
@@ -39,6 +43,7 @@ export function ModerationQueue({
           slug={slug}
           sections={sections}
           tags={tags}
+          inTodo={todoIds ? todoIds.includes(card.id) : null}
           sectionName={sectionNames[card.section_id] ?? "Unknown section"}
         />
       ))}
@@ -51,12 +56,15 @@ function Row({
   slug,
   sections,
   tags,
+  inTodo,
   sectionName,
 }: {
   card: Card;
   slug: string;
   sections: Section[];
   tags: BoardTag[];
+  /** Null when the viewer has no to-do list. */
+  inTodo: boolean | null;
   sectionName: string;
 }) {
   const tag = card.tag_id ? tags.find((t) => t.id === card.tag_id) : undefined;
@@ -82,11 +90,7 @@ function Row({
           {meta.label}
         </span>
         <span className="text-xs text-muted">{sectionName}</span>
-        {tag && (
-          <span className="rounded-full border border-edge-strong px-2 py-0.5 text-[11px]">
-            #{tag.name}
-          </span>
-        )}
+        {tag && <TagChip name={tag.name} color={tag.color} size="xs" />}
         <span className="ml-auto text-xs text-muted">
           ▲ {card.vote_count} · {formatDate(card.created_at)}
           {edited ? " · edited" : ""}
@@ -117,11 +121,17 @@ function Row({
       <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted">
         <span>{card.author_name || "Anonymous"}</span>
 
+        {inTodo !== null && !editing && (
+          <span className="ml-auto">
+            <TodoButton slug={slug} cardId={card.id} inTodo={inTodo} />
+          </span>
+        )}
+
         {!editing && (
           <button
             type="button"
             onClick={() => setEditing(true)}
-            className="ml-auto hover:text-foreground"
+            className={`${inTodo !== null ? "" : "ml-auto "}hover:text-foreground`}
           >
             Edit
           </button>

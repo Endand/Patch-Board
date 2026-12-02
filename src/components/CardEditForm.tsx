@@ -68,6 +68,12 @@ export function CardEditForm({
         </div>
       </fieldset>
 
+      <TagPicker
+        id={`pb-edit-tag-${card.id}`}
+        tags={tags}
+        defaultValue={card.tag_id ?? ""}
+      />
+
       <input
         name="title"
         defaultValue={card.title}
@@ -94,11 +100,6 @@ export function CardEditForm({
         className="w-full rounded border border-edge bg-background px-3 py-2 text-sm outline-none focus:border-edge-strong"
       />
 
-      <TagPicker
-        id={`pb-edit-tag-${card.id}`}
-        tags={tags}
-        defaultValue={card.tag_id ?? ""}
-      />
 
       {sections.length > 1 && (
         <label className="flex flex-wrap items-center gap-2 pt-1 text-xs text-muted">

@@ -6,6 +6,7 @@ import { currentAccount } from "@/lib/auth";
 import { administersOrg, grantFor, isOwner, loadBoard } from "@/lib/access";
 import { canEditTemplate, loadTemplate } from "@/lib/template-data";
 import { sameTagName, tagColumn, tagsFor, type TagScope } from "@/lib/tags";
+import { isHexColor } from "@/lib/tag-colors";
 
 export type TagResult = { ok: true; message?: string } | { ok: false; error: string };
 
@@ -127,6 +128,25 @@ export async function renameTag(tagId: string, name: string): Promise<TagResult>
   await db.from("tags").update({ name: clean }).eq("id", tagId);
   revalidatePath("/", "layout");
   return { ok: true, message: "Renamed." };
+}
+
+/** Set a tag's colour, or null to go back to the automatic one. */
+export async function setTagColor(
+  tagId: string,
+  color: string | null,
+): Promise<TagResult> {
+  const found = await ownerOf(tagId);
+  if (!found) return { ok: false, error: "Tag not found" };
+  if (!(await mayEdit(found.scope, found.ownerId))) {
+    return { ok: false, error: "You cannot change these tags" };
+  }
+  if (color !== null && !isHexColor(color)) {
+    return { ok: false, error: "Not a colour" };
+  }
+
+  await db.from("tags").update({ color }).eq("id", tagId);
+  revalidatePath("/", "layout");
+  return { ok: true };
 }
 
 /** Removes the tag. Cards that had it keep their feedback and lose the tag. */

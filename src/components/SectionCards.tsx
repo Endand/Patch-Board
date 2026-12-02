@@ -1,10 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { usePersisted } from "@/lib/persisted";
 import {
   CARD_TYPES,
   CARD_TYPE_META,
   STATUS_LABEL,
+  byProgress,
   type Card,
   type CardStatus,
   type BoardTag,
@@ -19,6 +21,12 @@ import { contributorKey, rankContributors } from "@/lib/contributors";
 /** Statuses that mean "already dealt with", offered as quick hide toggles. */
 const RESOLVED: CardStatus[] = ["acknowledged", "fixed", "wontfix"];
 
+
+type SetUpdate<T> = Set<T> | ((prev: Set<T>) => Set<T>);
+const resolve = <T,>(next: SetUpdate<T>, prev: T[]): T[] => [
+  ...(typeof next === "function" ? next(new Set(prev)) : next),
+];
+
 export function SectionCards({
   slug,
   cards,
@@ -26,6 +34,8 @@ export function SectionCards({
   canVote,
   isOwner,
   tags = [],
+  todoIds = null,
+  viewKey,
 }: {
   slug: string;
   cards: Card[];
@@ -33,11 +43,33 @@ export function SectionCards({
   canVote: boolean;
   isOwner: boolean;
   tags?: BoardTag[];
+  /** Cards on the viewer's to-do list; null when they cannot keep one here. */
+  todoIds?: string[] | null;
+  /** Where this page's filter choices are remembered. */
+  viewKey: string;
 }) {
-  const [activeTypes, setActiveTypes] = useState<Set<CardType>>(new Set());
-  const [hidden, setHidden] = useState<Set<CardStatus>>(new Set());
+  // Remembered per move page in this browser; the person filter is not.
+  const [view, setView] = usePersisted<{
+    types: CardType[];
+    tags: string[];
+    hidden: CardStatus[];
+  }>(`pb-view:${viewKey}`, { types: [], tags: [], hidden: [] });
+  const activeTypes = useMemo(() => new Set(view.types), [view.types]);
+  const hidden = useMemo(() => new Set(view.hidden), [view.hidden]);
+  const chosenTags = useMemo(
+    () =>
+      new Set(
+        view.tags.filter((id) => id === "" || tags.some((t) => t.id === id)),
+      ),
+    [view.tags, tags],
+  );
+  const setActiveTypes = (next: SetUpdate<CardType>) =>
+    setView((v) => ({ ...v, types: resolve(next, v.types) }));
+  const setHidden = (next: SetUpdate<CardStatus>) =>
+    setView((v) => ({ ...v, hidden: resolve(next, v.hidden) }));
+  const setChosenTags = (next: SetUpdate<string>) =>
+    setView((v) => ({ ...v, tags: resolve(next, [...chosenTags]) }));
   const [from, setFrom] = useState<string | null>(null);
-  const [chosenTags, setChosenTags] = useState<Set<string>>(new Set());
 
   const contributors = useMemo(
     () => (isOwner ? rankContributors(cards) : []),
@@ -76,11 +108,14 @@ export function SectionCards({
 
   const visible = useMemo(
     () =>
-      byTag.filter(
-        (card) =>
-          (activeTypes.size === 0 || activeTypes.has(card.type)) &&
-          !hidden.has(card.status),
-      ),
+      byTag
+        .filter(
+          (card) =>
+            (activeTypes.size === 0 || activeTypes.has(card.type)) &&
+            !hidden.has(card.status),
+        )
+        // Open at the top, fixed and won't fix at the bottom.
+        .sort(byProgress),
     [byTag, activeTypes, hidden],
   );
 
@@ -211,6 +246,7 @@ export function SectionCards({
               slug={slug}
               sections={sections}
               tags={tags}
+              todo={todoIds ? { inList: todoIds.includes(card.id) } : null}
               canVote={canVote}
               isOwner={isOwner}
             />

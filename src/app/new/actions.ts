@@ -124,7 +124,12 @@ export async function createBoard(
   );
   if (toCopy.length) {
     await db.from("tags").insert(
-      toCopy.map((t, i) => ({ name: t.name, board_id: board.id, position: i })),
+      toCopy.map((t, i) => ({
+        name: t.name,
+        color: t.customColor,
+        board_id: board.id,
+        position: i,
+      })),
     );
   }
 

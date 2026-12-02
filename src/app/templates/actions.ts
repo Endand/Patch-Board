@@ -115,7 +115,12 @@ export async function createTemplate(
     const tags = await tagsFor("template", source.id);
     if (tags.length) {
       await db.from("tags").insert(
-        tags.map((t, i) => ({ name: t.name, template_id: created.id, position: i })),
+        tags.map((t, i) => ({
+          name: t.name,
+          color: t.customColor,
+          template_id: created.id,
+          position: i,
+        })),
       );
     }
   }

@@ -1,14 +1,31 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState, useTransition, type ReactNode } from "react";
+import {
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+  useTransition,
+  type ReactNode,
+} from "react";
+import { TagChip } from "@/components/TagChip";
 import {
   removeTag,
   renameTag,
+  setTagColor,
   type TagResult,
 } from "@/app/tags/actions";
 
-type EditableTag = { id: string; name: string; uses?: number };
+type EditableTag = {
+  id: string;
+  name: string;
+  /** What is drawn now, chosen or automatic. */
+  color: string;
+  /** The admin's own pick, or null when automatic. */
+  customColor?: string | null;
+  uses?: number;
+};
 
 export function TagManager({
   title = "Tags",
@@ -49,14 +66,12 @@ export function TagManager({
           </p>
           <ul className="flex flex-wrap gap-1.5">
             {inherited.map((t) => (
-              <li
-                key={t.id}
-                className="rounded-full border border-dashed border-edge px-2.5 py-1 text-xs"
-              >
-                #{t.name}
-                {t.uses !== undefined && (
-                  <span className="ml-1.5 text-muted tabular-nums">{t.uses}</span>
-                )}
+              <li key={t.id}>
+                <TagChip name={t.name} color={t.color}>
+                  {t.uses !== undefined && (
+                    <span className="ml-1 text-muted tabular-nums">{t.uses}</span>
+                  )}
+                </TagChip>
               </li>
             ))}
           </ul>
@@ -152,7 +167,8 @@ function TagRow({ tag }: { tag: EditableTag }) {
           </>
         ) : (
           <>
-            <span className="font-medium">#{tag.name}</span>
+            <ColorControl tag={tag} />
+            <TagChip name={tag.name} color={tag.color} />
             {tag.uses !== undefined && (
               <span className="text-xs text-muted tabular-nums">
                 {tag.uses} {tag.uses === 1 ? "card" : "cards"}
@@ -203,5 +219,60 @@ function TagRow({ tag }: { tag: EditableTag }) {
         </p>
       )}
     </li>
+  );
+}
+
+/**
+ * A colour swatch that opens the system picker. Dragging through a picker
+ * fires a change on every step, so the save waits until the colour settles
+ * rather than writing dozens of times.
+ */
+function ColorControl({ tag }: { tag: EditableTag }) {
+  const [color, setColor] = useState(tag.color);
+  const [error, setError] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  const save = (next: string | null) => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(async () => {
+      const r = await setTagColor(tag.id, next);
+      setError(r.ok ? null : r.error);
+    }, next === null ? 0 : 450);
+  };
+
+  return (
+    <span className="flex items-center gap-1">
+      <label className="relative size-5 cursor-pointer overflow-hidden rounded-full border border-edge-strong">
+        <span className="sr-only">Colour for {tag.name}</span>
+        <span aria-hidden className="absolute inset-0" style={{ background: color }} />
+        <input
+          type="color"
+          value={color}
+          onChange={(e) => {
+            setColor(e.target.value);
+            save(e.target.value);
+          }}
+          className="absolute inset-0 size-full cursor-pointer opacity-0"
+        />
+      </label>
+      {tag.customColor && (
+        <button
+          type="button"
+          onClick={() => save(null)}
+          title="Go back to the automatic colour"
+          className="text-[11px] text-muted hover:text-foreground"
+        >
+          Auto
+        </button>
+      )}
+      {error && <span className="text-[11px] text-rose-500">{error}</span>}
+    </span>
   );
 }

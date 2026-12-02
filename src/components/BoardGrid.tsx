@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { usePersisted } from "@/lib/persisted";
 import {
   CARD_TYPES,
   CARD_TYPE_META,
+  byProgress,
   groupSections,
   type BoardTag,
   type Card,
@@ -15,6 +17,12 @@ import { contributorKey, rankContributors } from "@/lib/contributors";
 import { FromFilter } from "@/components/FromFilter";
 import { StatusTitle } from "@/components/StatusTitle";
 import { TagFilter, filterByTag } from "@/components/TagFilter";
+
+
+type SetUpdate<T> = Set<T> | ((prev: Set<T>) => Set<T>);
+const resolve = <T,>(next: SetUpdate<T>, prev: T[]): T[] => [
+  ...(typeof next === "function" ? next(new Set(prev)) : next),
+];
 
 export function BoardGrid({
   slug,
@@ -36,10 +44,31 @@ export function BoardGrid({
 }) {
   // Empty means no filter rather than "hide everything", so a board opens
   // showing all of its feedback.
-  const [active, setActive] = useState<Set<CardType>>(new Set());
-  const [hideEmpty, setHideEmpty] = useState(false);
+  // Filter choices are remembered per board in this browser, so coming back
+  // to a board shows it the way it was left. The person filter is not kept:
+  // it is a moderation lookup, usually reached from a ranking link.
+  const [view, setView] = usePersisted<{
+    types: CardType[];
+    tags: string[];
+    hideEmpty: boolean;
+  }>(`pb-view:${slug}`, { types: [], tags: [], hideEmpty: false });
+  const active = useMemo(() => new Set(view.types), [view.types]);
+  // A tag deleted since it was chosen would otherwise hide everything.
+  const chosenTags = useMemo(
+    () =>
+      new Set(
+        view.tags.filter((id) => id === "" || tags.some((t) => t.id === id)),
+      ),
+    [view.tags, tags],
+  );
+  const hideEmpty = view.hideEmpty;
+  const setActive = (next: SetUpdate<CardType>) =>
+    setView((v) => ({ ...v, types: resolve(next, v.types) }));
+  const setChosenTags = (next: SetUpdate<string>) =>
+    setView((v) => ({ ...v, tags: resolve(next, [...chosenTags]) }));
+  const setHideEmpty = (hide: boolean) =>
+    setView((v) => ({ ...v, hideEmpty: hide }));
   const [from, setFrom] = useState<string | null>(isAdmin ? initialFrom : null);
-  const [chosenTags, setChosenTags] = useState<Set<string>>(new Set());
 
   const contributors = useMemo(
     () => (isAdmin ? rankContributors(cards) : []),
@@ -82,6 +111,8 @@ export function BoardGrid({
       if (list) list.push(card);
       else map.set(card.section_id, [card]);
     }
+    // Each section's preview leads with what still needs doing.
+    for (const list of map.values()) list.sort(byProgress);
     return map;
   }, [visible]);
 

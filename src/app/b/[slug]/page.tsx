@@ -53,7 +53,7 @@ export default async function BoardPage({
   const sections = (sectionRows ?? []) as Section[];
   const cards = (cardRows ?? []) as Card[];
   const owner = isOwner(grant);
-  const tags = (await tagsForBoard(board)).map((t) => ({ id: t.id, name: t.name }));
+  const tags = (await tagsForBoard(board)).map((t) => ({ id: t.id, name: t.name, color: t.color }));
   const unclaimed = !board.owner_user_id;
   const account = await currentAccount();
 
