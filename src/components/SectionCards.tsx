@@ -7,11 +7,13 @@ import {
   STATUS_LABEL,
   type Card,
   type CardStatus,
+  type BoardTag,
   type CardType,
   type Section,
 } from "@/lib/cards";
 import { CardItem } from "@/components/CardItem";
 import { FromFilter } from "@/components/FromFilter";
+import { TagFilter, filterByTag } from "@/components/TagFilter";
 import { contributorKey, rankContributors } from "@/lib/contributors";
 
 /** Statuses that mean "already dealt with", offered as quick hide toggles. */
@@ -23,16 +25,19 @@ export function SectionCards({
   sections,
   canVote,
   isOwner,
+  tags = [],
 }: {
   slug: string;
   cards: Card[];
   sections: Section[];
   canVote: boolean;
   isOwner: boolean;
+  tags?: BoardTag[];
 }) {
   const [activeTypes, setActiveTypes] = useState<Set<CardType>>(new Set());
   const [hidden, setHidden] = useState<Set<CardStatus>>(new Set());
   const [from, setFrom] = useState<string | null>(null);
+  const [chosenTags, setChosenTags] = useState<Set<string>>(new Set());
 
   const contributors = useMemo(
     () => (isOwner ? rankContributors(cards) : []),
@@ -48,13 +53,18 @@ export function SectionCards({
     [cards, from],
   );
 
+  const byTag = useMemo(
+    () => filterByTag(byPerson, chosenTags),
+    [byPerson, chosenTags],
+  );
+
   const totals = useMemo(() => {
     const counts = new Map<CardType, number>();
-    for (const card of byPerson) {
+    for (const card of byTag) {
       counts.set(card.type, (counts.get(card.type) ?? 0) + 1);
     }
     return counts;
-  }, [byPerson]);
+  }, [byTag]);
 
   const statusTotals = useMemo(() => {
     const counts = new Map<CardStatus, number>();
@@ -66,12 +76,12 @@ export function SectionCards({
 
   const visible = useMemo(
     () =>
-      byPerson.filter(
+      byTag.filter(
         (card) =>
           (activeTypes.size === 0 || activeTypes.has(card.type)) &&
           !hidden.has(card.status),
       ),
-    [byPerson, activeTypes, hidden],
+    [byTag, activeTypes, hidden],
   );
 
   function toggleType(type: CardType) {
@@ -93,7 +103,17 @@ export function SectionCards({
   }
 
   const filteringTypes = activeTypes.size > 0;
-  const filtering = filteringTypes || hidden.size > 0 || from !== null;
+  const filtering =
+    filteringTypes || hidden.size > 0 || from !== null || chosenTags.size > 0;
+
+  function toggleTag(id: string) {
+    setChosenTags((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
   const offered = RESOLVED.filter((s) => (statusTotals.get(s) ?? 0) > 0);
 
   if (cards.length === 0) return null;
@@ -139,6 +159,7 @@ export function SectionCards({
                 setActiveTypes(new Set());
                 setHidden(new Set());
                 setFrom(null);
+                setChosenTags(new Set());
               }}
               className="rounded-full border border-edge px-2.5 py-1 text-xs text-muted transition hover:text-foreground"
             >
@@ -146,6 +167,13 @@ export function SectionCards({
             </button>
           )}
         </div>
+
+        <TagFilter
+          tags={tags}
+          cards={byPerson}
+          chosen={chosenTags}
+          onToggle={toggleTag}
+        />
 
         {offered.length > 0 && (
           <div className="flex flex-wrap items-center gap-4 text-xs text-muted">
@@ -182,6 +210,7 @@ export function SectionCards({
               card={card}
               slug={slug}
               sections={sections}
+              tags={tags}
               canVote={canVote}
               isOwner={isOwner}
             />

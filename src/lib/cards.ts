@@ -106,7 +106,11 @@ export type Card = {
   vote_count: number;
   created_at: string;
   updated_at: string;
+  tag_id: string | null;
 };
+
+/** A tag as the browser sees it: enough to pick, show and filter by. */
+export type BoardTag = { id: string; name: string };
 
 /** Sections in board order, bundled under their group header. */
 export function groupSections(sections: Section[]) {

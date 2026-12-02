@@ -7,6 +7,7 @@ import type { Card, Section } from "@/lib/cards";
 import { PasswordGate } from "@/components/PasswordGate";
 import { BoardGrid } from "@/components/BoardGrid";
 import { contributorKey } from "@/lib/contributors";
+import { tagsForBoard } from "@/lib/tags";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +44,7 @@ export default async function BoardPage({
     db
       .from("cards")
       .select(
-        "id, section_id, type, status, title, body, media_url, author_name, author_key, vote_count, created_at, updated_at",
+        "id, section_id, type, status, title, body, media_url, author_name, author_key, vote_count, created_at, updated_at, tag_id",
       )
       .eq("board_id", board.id)
       .order("vote_count", { ascending: false }),
@@ -52,6 +53,7 @@ export default async function BoardPage({
   const sections = (sectionRows ?? []) as Section[];
   const cards = (cardRows ?? []) as Card[];
   const owner = isOwner(grant);
+  const tags = (await tagsForBoard(board)).map((t) => ({ id: t.id, name: t.name }));
   const unclaimed = !board.owner_user_id;
   const account = await currentAccount();
 
@@ -123,6 +125,7 @@ export default async function BoardPage({
         isAdmin={owner}
         // Only honoured for admins, so a shared link cannot expose the view.
         initialFrom={owner && typeof from === "string" ? contributorKey(from) : null}
+        tags={tags}
       />
     </main>
   );

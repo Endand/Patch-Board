@@ -6,6 +6,9 @@ import { accountsById, currentAccount } from "@/lib/auth";
 import type { Board } from "@/lib/cards";
 import { OrgSettings } from "./OrgSettings";
 import { OrgDefaultTemplate } from "./OrgDefaultTemplate";
+import { TagManager } from "@/components/TagManager";
+import { addTag } from "@/app/tags/actions";
+import { tagsFor } from "@/lib/tags";
 import { loadTemplate, visibleTemplates } from "@/lib/template-data";
 import { ContributorTable } from "@/components/ContributorTable";
 import { cardFactsFor } from "@/lib/contributor-data";
@@ -47,6 +50,18 @@ export default async function OrgSettingsPage({
     ]);
 
   const boardsInOrg = (inRows ?? []) as Board[];
+
+  // Counted per tag rather than by listing tagged cards, which would stop at
+  // 1000 rows on a busy organization.
+  const orgTags = await Promise.all(
+    (await tagsFor("org", org.id)).map(async (t) => {
+      const { count } = await db
+        .from("cards")
+        .select("id", { count: "exact", head: true })
+        .eq("tag_id", t.id);
+      return { id: t.id, name: t.name, uses: count ?? 0 };
+    }),
+  );
 
   // The current default stays selectable even if it is another admin's
   // private template, so saving the form never silently clears it.
@@ -100,6 +115,15 @@ export default async function OrgSettingsPage({
         boardsIn={(inRows ?? []) as Board[]}
         boardsAvailable={(mineRows ?? []) as Board[]}
       />
+
+      <div className="mt-10">
+        <TagManager
+          idPrefix="pb-org-tags"
+          description={`Available on every board in ${org.name}. A board can add its own on top in its settings.`}
+          tags={orgTags}
+          add={addTag.bind(null, "org", org.id)}
+        />
+      </div>
 
       <div className="mt-10">
         <OrgDefaultTemplate

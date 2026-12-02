@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/supabase";
 import { isCardType, CARD_STATUSES, type CardStatus } from "@/lib/cards";
+import { tagsForBoard } from "@/lib/tags";
 import type { BoardRow, FieldMode, Grant } from "@/lib/access";
 import {
   canWrite,
@@ -66,6 +67,21 @@ export async function signOutOfBoard(slug: string) {
   revalidatePath(`/b/${slug}`, "layout");
 }
 
+/**
+ * A tag id from a form, checked against the tags this board actually offers:
+ * its organization's and its own. Null for none; false for anything else, so
+ * a forged id cannot attach another board's tag.
+ */
+async function validTag(
+  board: BoardRow,
+  raw: FormDataEntryValue | null,
+): Promise<string | null | false> {
+  const id = String(raw ?? "");
+  if (!id) return null;
+  const tags = await tagsForBoard(board);
+  return tags.some((t) => t.id === id) ? id : false;
+}
+
 export async function createCard(
   slug: string,
   _prev: ActionResult | null,
@@ -118,9 +134,13 @@ export async function createCard(
     .maybeSingle();
   if (!section) return { ok: false, error: "Unknown section" };
 
+  const tagId = await validTag(auth.board, formData.get("tag_id"));
+  if (tagId === false) return { ok: false, error: "Unknown tag" };
+
   const { error } = await db.from("cards").insert({
     board_id: auth.board.id,
     section_id: sectionId,
+    tag_id: tagId,
     type,
     title,
     body: keep(auth.board.body_mode, body) || null,
@@ -178,6 +198,9 @@ export async function updateCard(
     }
   }
 
+  const tagId = await validTag(auth.board, formData.get("tag_id"));
+  if (tagId === false) return { ok: false, error: "Unknown tag" };
+
   const { error } = await db
     .from("cards")
     .update({
@@ -185,6 +208,7 @@ export async function updateCard(
       title,
       body: body || null,
       media_url: mediaUrl || null,
+      tag_id: tagId,
       updated_at: new Date().toISOString(),
     })
     .eq("id", cardId)

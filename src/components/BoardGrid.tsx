@@ -6,6 +6,7 @@ import {
   CARD_TYPES,
   CARD_TYPE_META,
   groupSections,
+  type BoardTag,
   type Card,
   type CardType,
   type Section,
@@ -13,6 +14,7 @@ import {
 import { contributorKey, rankContributors } from "@/lib/contributors";
 import { FromFilter } from "@/components/FromFilter";
 import { StatusTitle } from "@/components/StatusTitle";
+import { TagFilter, filterByTag } from "@/components/TagFilter";
 
 export function BoardGrid({
   slug,
@@ -20,10 +22,13 @@ export function BoardGrid({
   cards,
   isAdmin = false,
   initialFrom = null,
+  tags = [],
 }: {
   slug: string;
   sections: Section[];
   cards: Card[];
+  /** What feedback can be about, for the tag filter. */
+  tags?: BoardTag[];
   /** Admins can narrow the board to one person's feedback. */
   isAdmin?: boolean;
   /** Contributor key to start filtered to, from a ranking link. */
@@ -34,6 +39,7 @@ export function BoardGrid({
   const [active, setActive] = useState<Set<CardType>>(new Set());
   const [hideEmpty, setHideEmpty] = useState(false);
   const [from, setFrom] = useState<string | null>(isAdmin ? initialFrom : null);
+  const [chosenTags, setChosenTags] = useState<Set<string>>(new Set());
 
   const contributors = useMemo(
     () => (isAdmin ? rankContributors(cards) : []),
@@ -50,20 +56,23 @@ export function BoardGrid({
     [cards, from],
   );
 
+  const byTag = useMemo(
+    () => filterByTag(byPerson, chosenTags),
+    [byPerson, chosenTags],
+  );
+
   const totals = useMemo(() => {
     const counts = new Map<CardType, number>();
-    for (const card of byPerson) {
+    for (const card of byTag) {
       counts.set(card.type, (counts.get(card.type) ?? 0) + 1);
     }
     return counts;
-  }, [byPerson]);
+  }, [byTag]);
 
   const visible = useMemo(
     () =>
-      active.size === 0
-        ? byPerson
-        : byPerson.filter((c) => active.has(c.type)),
-    [byPerson, active],
+      active.size === 0 ? byTag : byTag.filter((c) => active.has(c.type)),
+    [byTag, active],
   );
 
   const bySection = useMemo(() => {
@@ -85,7 +94,16 @@ export function BoardGrid({
     });
   }
 
-  const filtering = active.size > 0 || from !== null;
+  const filtering = active.size > 0 || from !== null || chosenTags.size > 0;
+
+  function toggleTag(id: string) {
+    setChosenTags((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
   const groups = groupSections(sections);
 
   return (
@@ -127,6 +145,7 @@ export function BoardGrid({
             onClick={() => {
               setActive(new Set());
               setFrom(null);
+              setChosenTags(new Set());
             }}
             className="rounded-full border border-edge px-2.5 py-1 text-xs text-muted transition hover:text-foreground"
           >
@@ -143,6 +162,17 @@ export function BoardGrid({
           />
           Hide empty sections
         </label>
+
+        {tags.length > 0 && (
+          <div className="basis-full">
+            <TagFilter
+              tags={tags}
+              cards={byPerson}
+              chosen={chosenTags}
+              onToggle={toggleTag}
+            />
+          </div>
+        )}
       </div>
 
       {filtering && visible.length === 0 && (

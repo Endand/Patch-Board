@@ -6,6 +6,7 @@ import { hashSecret } from "@/lib/hash";
 import { currentAccount } from "@/lib/auth";
 import { administersOrg, loadOrg } from "@/lib/access";
 import { visibleTemplates } from "@/lib/template-data";
+import { sameTagName, tagsFor } from "@/lib/tags";
 
 export type CreateResult =
   | { ok: true; slug: string; ownerSecret: string }
@@ -110,6 +111,20 @@ export async function createBoard(
         name: s.name,
         position: i,
       })),
+    );
+  }
+
+  // The template's tags become the board's own, except where the
+  // organization already provides one by that name: a second "Code" beside
+  // the organization's would split the same feedback across two tags.
+  const fromTemplate = await tagsFor("template", template.id);
+  const fromOrg = org ? await tagsFor("org", org.id) : [];
+  const toCopy = fromTemplate.filter(
+    (t) => !fromOrg.some((o) => sameTagName(o.name, t.name)),
+  );
+  if (toCopy.length) {
+    await db.from("tags").insert(
+      toCopy.map((t, i) => ({ name: t.name, board_id: board.id, position: i })),
     );
   }
 

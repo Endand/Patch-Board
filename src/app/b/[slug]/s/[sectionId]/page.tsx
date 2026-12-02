@@ -5,6 +5,7 @@ import { canRead, canWrite, grantFor, isOwner, loadBoard } from "@/lib/access";
 import type { Card, Section } from "@/lib/cards";
 import { CardComposer } from "@/components/CardComposer";
 import { SectionCards } from "@/components/SectionCards";
+import { tagsForBoard } from "@/lib/tags";
 import { PasswordGate } from "@/components/PasswordGate";
 import { ClearSection } from "@/components/ClearSection";
 
@@ -47,7 +48,7 @@ export default async function SectionPage({
   const { data: cardRows } = await db
     .from("cards")
     .select(
-      "id, section_id, type, status, title, body, media_url, author_name, author_key, vote_count, created_at, updated_at",
+      "id, section_id, type, status, title, body, media_url, author_name, author_key, vote_count, created_at, updated_at, tag_id",
     )
     .eq("section_id", section.id)
     .order("vote_count", { ascending: false })
@@ -55,6 +56,7 @@ export default async function SectionPage({
 
   const cards = (cardRows ?? []) as Card[];
   const writable = canWrite(grant);
+  const tags = (await tagsForBoard(board)).map((t) => ({ id: t.id, name: t.name }));
 
   return (
     <main className="mx-auto w-full max-w-3xl px-6 py-12">
@@ -102,6 +104,7 @@ export default async function SectionPage({
               body: board.body_mode,
               mediaUrl: board.media_url_mode,
             }}
+            tags={tags}
           />
         ) : (
           <PasswordGate slug={slug} boardName={board.name} reason="write" />
@@ -122,6 +125,7 @@ export default async function SectionPage({
           slug={slug}
           cards={cards}
           sections={(allSections ?? []) as Section[]}
+          tags={tags}
           canVote={writable}
           isOwner={isOwner(grant)}
         />

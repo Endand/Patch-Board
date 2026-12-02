@@ -109,6 +109,15 @@ Editing a template only affects boards created afterwards.
 An organization can set a default template. Creating a board from the
 organization preselects it, though it can still be changed for that board.
 
+## Tags
+
+Separate from its type, each card can carry one tag saying what it is about,
+such as Code, Animation or Model. Whoever posts can choose it, admins can
+change it, and anyone can filter a board by tag. Tags come from three places:
+an organization's apply to all its boards, a board can add its own, and a
+template's are copied onto each new board made from it, except any the
+organization already has by that name.
+
 ## Contributors
 
 Admins can narrow a board or move page to one person's feedback, and see who

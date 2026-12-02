@@ -11,6 +11,7 @@ import {
   visibleTemplates,
   type TemplateRow,
 } from "@/lib/template-data";
+import { tagsFor } from "@/lib/tags";
 import {
   moveOne,
   nextPosition,
@@ -108,6 +109,13 @@ export async function createTemplate(
           group_name: s.group_name,
           position: i,
         })),
+      );
+    }
+
+    const tags = await tagsFor("template", source.id);
+    if (tags.length) {
+      await db.from("tags").insert(
+        tags.map((t, i) => ({ name: t.name, template_id: created.id, position: i })),
       );
     }
   }

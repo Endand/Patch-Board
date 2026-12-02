@@ -8,6 +8,9 @@ import {
   templateSections,
 } from "@/lib/template-data";
 import { SectionManager } from "@/components/SectionManager";
+import { TagManager } from "@/components/TagManager";
+import { addTag } from "@/app/tags/actions";
+import { tagsFor } from "@/lib/tags";
 import {
   addTemplateSection,
   deleteTemplateSection,
@@ -51,6 +54,10 @@ export default async function TemplatePage({
 
   const sections = await templateSections(template.id);
   const editable = canEditTemplate(template, account.id);
+  const templateTags = (await tagsFor("template", template.id)).map((t) => ({
+    id: t.id,
+    name: t.name,
+  }));
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6">
@@ -83,6 +90,12 @@ export default async function TemplatePage({
               move: moveTemplateSection.bind(null, template.id),
               remove: deleteTemplateSection.bind(null, template.id),
             }}
+          />
+          <TagManager
+            idPrefix="pb-template-tags"
+            description="Copied onto every new board made from this template, unless the board's organization already has a tag of the same name."
+            tags={templateTags}
+            add={addTag.bind(null, "template", template.id)}
           />
         </div>
       ) : (

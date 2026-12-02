@@ -5,21 +5,25 @@ import { moveCard, updateCard, type ActionResult } from "@/app/actions";
 import {
   CARD_TYPES,
   CARD_TYPE_META,
+  type BoardTag,
   type Card,
   type CardType,
   type Section,
 } from "@/lib/cards";
+import { TagPicker } from "@/components/TagPicker";
 
 export function CardEditForm({
   slug,
   card,
   sections,
+  tags = [],
   onDone,
 }: {
   slug: string;
   card: Card;
   /** Every section on the board, so a misfiled card can be moved. */
   sections: Section[];
+  tags?: BoardTag[];
   onDone: () => void;
 }) {
   const [type, setType] = useState<CardType>(card.type);
@@ -88,6 +92,12 @@ export function CardEditForm({
         aria-label="Clip or image link"
         placeholder="Clip or image link"
         className="w-full rounded border border-edge bg-background px-3 py-2 text-sm outline-none focus:border-edge-strong"
+      />
+
+      <TagPicker
+        id={`pb-edit-tag-${card.id}`}
+        tags={tags}
+        defaultValue={card.tag_id ?? ""}
       />
 
       {sections.length > 1 && (

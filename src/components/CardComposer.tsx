@@ -2,7 +2,13 @@
 
 import { useActionState, useRef, useState } from "react";
 import { createCard, type ActionResult } from "@/app/actions";
-import { CARD_TYPES, CARD_TYPE_META, type CardType } from "@/lib/cards";
+import {
+  CARD_TYPES,
+  CARD_TYPE_META,
+  type BoardTag,
+  type CardType,
+} from "@/lib/cards";
+import { TagPicker } from "@/components/TagPicker";
 import { setDisplayName, useClientKey, useDisplayName } from "@/lib/identity";
 
 export type FieldMode = "required" | "optional" | "hidden";
@@ -12,11 +18,13 @@ export function CardComposer({
   sectionId,
   sectionName,
   fields,
+  tags = [],
 }: {
   slug: string;
   sectionId: string;
   sectionName: string;
   fields: { authorName: FieldMode; body: FieldMode; mediaUrl: FieldMode };
+  tags?: BoardTag[];
 }) {
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<CardType>("suggestion");
@@ -104,6 +112,11 @@ export function CardComposer({
           placeholder={label("Details", fields.body)}
           className="mt-2 w-full resize-y rounded border border-edge bg-background px-3 py-2 text-sm outline-none focus:border-edge-strong"
         />
+      )}
+      {tags.length > 0 && (
+        <div className="mt-2">
+          <TagPicker id={`pb-compose-tag-${sectionId}`} tags={tags} />
+        </div>
       )}
       {(fields.mediaUrl !== "hidden" || fields.authorName !== "hidden") && (
         <div className="mt-2 grid gap-2 sm:grid-cols-2">

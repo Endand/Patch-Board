@@ -8,6 +8,7 @@ import {
   STATUS_LABEL,
   formatDate,
   type Card,
+  type BoardTag,
   type Section,
 } from "@/lib/cards";
 import { CardEditForm } from "@/components/CardEditForm";
@@ -17,11 +18,13 @@ export function ModerationQueue({
   cards,
   sections,
   sectionNames,
+  tags = [],
 }: {
   slug: string;
   cards: Card[];
   sections: Section[];
   sectionNames: Record<string, string>;
+  tags?: BoardTag[];
 }) {
   if (cards.length === 0) {
     return <p className="text-sm text-muted">Nothing posted yet.</p>;
@@ -35,6 +38,7 @@ export function ModerationQueue({
           card={card}
           slug={slug}
           sections={sections}
+          tags={tags}
           sectionName={sectionNames[card.section_id] ?? "Unknown section"}
         />
       ))}
@@ -46,13 +50,16 @@ function Row({
   card,
   slug,
   sections,
+  tags,
   sectionName,
 }: {
   card: Card;
   slug: string;
   sections: Section[];
+  tags: BoardTag[];
   sectionName: string;
 }) {
+  const tag = card.tag_id ? tags.find((t) => t.id === card.tag_id) : undefined;
   const meta = CARD_TYPE_META[card.type];
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -75,6 +82,11 @@ function Row({
           {meta.label}
         </span>
         <span className="text-xs text-muted">{sectionName}</span>
+        {tag && (
+          <span className="rounded-full border border-edge-strong px-2 py-0.5 text-[11px]">
+            #{tag.name}
+          </span>
+        )}
         <span className="ml-auto text-xs text-muted">
           ▲ {card.vote_count} · {formatDate(card.created_at)}
           {edited ? " · edited" : ""}
@@ -87,6 +99,7 @@ function Row({
             slug={slug}
             card={card}
             sections={sections}
+            tags={tags}
             onDone={() => setEditing(false)}
           />
         </div>

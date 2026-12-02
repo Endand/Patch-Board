@@ -8,6 +8,7 @@ import {
   STATUS_LABEL,
   formatDate,
   type Card,
+  type BoardTag,
   type Section,
 } from "@/lib/cards";
 import { setVoted, useClientKey, useHasVoted } from "@/lib/identity";
@@ -19,16 +20,19 @@ export function CardItem({
   card,
   slug,
   sections,
+  tags = [],
   canVote,
   isOwner,
 }: {
   card: Card;
   slug: string;
   sections: Section[];
+  tags?: BoardTag[];
   canVote: boolean;
   isOwner: boolean;
 }) {
   const meta = CARD_TYPE_META[card.type];
+  const tag = card.tag_id ? tags.find((t) => t.id === card.tag_id) : undefined;
   const key = useClientKey();
   const voted = useHasVoted(card.id);
   const [error, setError] = useState<string | null>(null);
@@ -57,6 +61,11 @@ export function CardItem({
             <span aria-hidden>{meta.glyph}</span>
             {meta.label}
           </span>
+          {tag && (
+            <span className="rounded-full border border-edge-strong px-2 py-0.5 text-[11px]">
+              #{tag.name}
+            </span>
+          )}
           {card.status !== "open" && (
             <span className="rounded-full border border-edge px-2 py-0.5 text-[11px] text-muted">
               {STATUS_LABEL[card.status]}
@@ -90,6 +99,7 @@ export function CardItem({
               slug={slug}
               card={card}
               sections={sections}
+              tags={tags}
               onDone={() => setEditing(false)}
             />
           </div>

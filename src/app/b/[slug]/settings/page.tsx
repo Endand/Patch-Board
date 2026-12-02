@@ -15,6 +15,9 @@ import {
   setSectionHidden,
 } from "./sections";
 import { ClearFeedback } from "./ClearFeedback";
+import { TagManager } from "@/components/TagManager";
+import { addTag } from "@/app/tags/actions";
+import { tagsForBoard } from "@/lib/tags";
 import { ContributorTable } from "@/components/ContributorTable";
 import { cardFactsFor } from "@/lib/contributor-data";
 import { rankContributors } from "@/lib/contributors";
@@ -46,7 +49,7 @@ export default async function SettingsPage({
     db
       .from("cards")
       .select(
-        "id, section_id, type, status, title, body, media_url, author_name, author_key, vote_count, created_at, updated_at",
+        "id, section_id, type, status, title, body, media_url, author_name, author_key, vote_count, created_at, updated_at, tag_id",
       )
       .eq("board_id", board.id)
       .order("created_at", { ascending: false }),
@@ -72,6 +75,18 @@ export default async function SettingsPage({
     cardFactsFor([board.id]),
   ]);
   const contributors = rankContributors(facts);
+
+  // Tags this board can use, with how many of its cards carry each.
+  const allTags = await tagsForBoard(board);
+  const uses = new Map<string, number>();
+  for (const card of cards) {
+    if (card.tag_id) uses.set(card.tag_id, (uses.get(card.tag_id) ?? 0) + 1);
+  }
+  const withUses = (scope: "org" | "board") =>
+    allTags
+      .filter((t) => t.scope === scope)
+      .map((t) => ({ id: t.id, name: t.name, uses: uses.get(t.id) ?? 0 }));
+  const boardTags = allTags.map((t) => ({ id: t.id, name: t.name }));
 
   const adminIds = (adminRows ?? []).map((r) => r.user_id as string);
   const people = await accountsById(
@@ -145,6 +160,19 @@ export default async function SettingsPage({
       />
 
       <div className="mt-10">
+        <TagManager
+          idPrefix="pb-board-tags"
+          description="What a piece of feedback is about, separate from its type. Posters can choose one when they write, and anyone can filter by it."
+          tags={withUses("board")}
+          inherited={withUses("org")}
+          inheritedFrom={
+            org ? { name: org.name, href: `/o/${org.slug}/settings` } : undefined
+          }
+          add={addTag.bind(null, "board", board.id)}
+        />
+      </div>
+
+      <div className="mt-10">
         <SectionManager
           boardSlug={slug}
           description="The board was generated from a template. Add whatever the template does not cover, rename what does not fit, and reorder freely."
@@ -192,6 +220,7 @@ export default async function SettingsPage({
           cards={cards}
           sections={sections}
           sectionNames={Object.fromEntries(sectionNames)}
+          tags={boardTags}
         />
         {cards.length > 0 && <ClearFeedback slug={slug} count={cards.length} />}
       </section>
