@@ -13,6 +13,7 @@ import {
 import { setVoted, useClientKey, useHasVoted } from "@/lib/identity";
 import { CardEditForm } from "@/components/CardEditForm";
 import { MediaEmbed } from "@/components/MediaEmbed";
+import { StatusTitle } from "@/components/StatusTitle";
 
 export function CardItem({
   card,
@@ -94,7 +95,9 @@ export function CardItem({
           </div>
         ) : (
           <>
-            <h3 className="mt-2 font-medium">{card.title}</h3>
+            <h3 className="mt-2 font-medium">
+              <StatusTitle title={card.title} status={card.status} />
+            </h3>
             {card.body && (
               <p className="mt-1 whitespace-pre-wrap text-sm text-muted">
                 {card.body}

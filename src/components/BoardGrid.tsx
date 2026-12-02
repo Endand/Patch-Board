@@ -12,6 +12,7 @@ import {
 } from "@/lib/cards";
 import { contributorKey, rankContributors } from "@/lib/contributors";
 import { FromFilter } from "@/components/FromFilter";
+import { StatusTitle } from "@/components/StatusTitle";
 
 export function BoardGrid({
   slug,
@@ -240,7 +241,7 @@ function SectionCard({
                   aria-hidden
                   className={`edge ${CARD_TYPE_META[card.type].tone} absolute inset-y-0 left-0 w-0.5`}
                 />
-                {card.title}
+                <StatusTitle title={card.title} status={card.status} />
               </li>
             ))}
           </ul>
