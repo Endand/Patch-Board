@@ -35,7 +35,13 @@ export const SMASH_FIGHTER: Template = {
       "Up Air",
       "Down Air",
     ]),
-    ...group("Grabs", ["Grab", "Throws"]),
+    ...group("Grabs", [
+      "Grab",
+      "Forward Throw",
+      "Back Throw",
+      "Up Throw",
+      "Down Throw",
+    ]),
     ...group("Specials", [
       "Neutral Special",
       "Side Special",
