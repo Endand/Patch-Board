@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/supabase";
 import { hashSecret } from "@/lib/hash";
+import { orgBoardIds, releaseTodos } from "@/lib/release";
 import { currentAccount, findAccount } from "@/lib/auth";
 import { visibleTemplates } from "@/lib/template-data";
 import {
@@ -191,7 +192,9 @@ export async function removeOrgAdmin(
     .eq("user_id", userId);
   if (error) return { ok: false, error: "Could not remove that admin" };
 
-  revalidatePath(`/o/${slug}`, "layout");
+  // Their unfinished feedback goes back to open for someone else to pick up.
+  await releaseTodos(userId, await orgBoardIds(auth.org.id));
+  revalidatePath("/", "layout");
   return { ok: true, message: "Admin removed." };
 }
 

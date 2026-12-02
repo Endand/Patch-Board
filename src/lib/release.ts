@@ -1,0 +1,89 @@
+import "server-only";
+import { db } from "@/lib/supabase";
+import { canTakeOn, loadBoard } from "@/lib/access";
+
+/**
+ * Hand back someone's unfinished work after they lose a role.
+ *
+ * For every board given where they can no longer take on feedback (they may
+ * still be able to through another role, in which case nothing changes),
+ * their unfinished feedback entries come off their to-do list and the cards
+ * go back to open, unless someone else still has them on their list. Finished
+ * work stays finished, and their personal notes are left alone.
+ *
+ * Returns the slugs of the boards that changed, for revalidating.
+ */
+export async function releaseTodos(
+  userId: string,
+  boardIds: string[],
+): Promise<string[]> {
+  if (boardIds.length === 0) return [];
+
+  const { data: entries } = await db
+    .from("todos")
+    .select("id, card_id, board_id")
+    .eq("user_id", userId)
+    .eq("kind", "card")
+    .in("board_id", boardIds);
+  if (!entries?.length) return [];
+
+  const touched = new Set(entries.map((e) => e.board_id as string));
+  const released: string[] = [];
+  const releasedIds = new Set<string>();
+  for (const boardId of touched) {
+    const { data: row } = await db
+      .from("boards")
+      .select("slug")
+      .eq("id", boardId)
+      .maybeSingle<{ slug: string }>();
+    const board = row ? await loadBoard(row.slug) : null;
+    if (!board || (await canTakeOn(board, userId))) continue;
+    released.push(board.slug);
+    releasedIds.add(boardId);
+  }
+  if (releasedIds.size === 0) return [];
+
+  const mine = entries.filter((e) => releasedIds.has(e.board_id as string));
+  const cardIds = mine.map((e) => e.card_id).filter(Boolean) as string[];
+  const { data: cards } = await db
+    .from("cards")
+    .select("id, status")
+    .in(
+      "id",
+      cardIds.length ? cardIds : ["00000000-0000-0000-0000-000000000000"],
+    );
+  const status = new Map(
+    (cards ?? []).map((c) => [c.id as string, c.status as string]),
+  );
+
+  const unfinished = mine.filter((e) => {
+    const s = e.card_id ? status.get(e.card_id) : undefined;
+    return s !== "fixed" && s !== "wontfix";
+  });
+  if (unfinished.length === 0) return released;
+
+  await db
+    .from("todos")
+    .delete()
+    .in(
+      "id",
+      unfinished.map((e) => e.id),
+    );
+
+  for (const e of unfinished) {
+    if (!e.card_id || status.get(e.card_id) !== "acknowledged") continue;
+    const { count } = await db
+      .from("todos")
+      .select("id", { count: "exact", head: true })
+      .eq("card_id", e.card_id);
+    if (!count)
+      await db.from("cards").update({ status: "open" }).eq("id", e.card_id);
+  }
+  return released;
+}
+
+/** Every board in an organization, for releasing work across all of them. */
+export async function orgBoardIds(orgId: string): Promise<string[]> {
+  const { data } = await db.from("boards").select("id").eq("org_id", orgId);
+  return (data ?? []).map((b) => b.id as string);
+}

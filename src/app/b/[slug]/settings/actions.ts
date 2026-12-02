@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/supabase";
 import { hashSecret } from "@/lib/hash";
+import { releaseTodos } from "@/lib/release";
 import {
   administersOrg,
   grantFor,
@@ -238,7 +239,9 @@ export async function removeAdmin(
     .eq("user_id", userId);
   if (error) return { ok: false, error: "Could not remove that admin" };
 
-  revalidatePath(`/b/${slug}`, "layout");
+  // Their unfinished feedback goes back to open for someone else to pick up.
+  await releaseTodos(userId, [auth.board.id]);
+  revalidatePath("/", "layout");
   return { ok: true, message: "Admin removed." };
 }
 

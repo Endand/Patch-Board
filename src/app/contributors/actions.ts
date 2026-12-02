@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/supabase";
+import { orgBoardIds, releaseTodos } from "@/lib/release";
 import { currentAccount, findAccount } from "@/lib/auth";
 import {
   administers,
@@ -117,8 +118,8 @@ export async function removeContributor(
     .eq(COLUMN[scope], ownerId)
     .eq("user_id", userId);
 
-  // Feedback on their to-do list stays where it is. Their list keeps the
-  // entries, but they can no longer tick them off for this board.
+  // Their unfinished feedback goes back to open for someone else to pick up.
+  await releaseTodos(userId, scope === "org" ? await orgBoardIds(ownerId) : [ownerId]);
   revalidatePath("/", "layout");
   return { ok: true, message: "Removed." };
 }
