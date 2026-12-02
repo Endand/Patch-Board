@@ -6,7 +6,14 @@ import { accountsById, currentAccount } from "@/lib/auth";
 import type { Card, Section } from "@/lib/cards";
 import { BoardSettings } from "./BoardSettings";
 import { ModerationQueue } from "./ModerationQueue";
-import { SectionManager } from "./SectionManager";
+import { SectionManager } from "@/components/SectionManager";
+import {
+  addSection,
+  deleteSection,
+  moveSection,
+  renameSection,
+  setSectionHidden,
+} from "./sections";
 import { ClearFeedback } from "./ClearFeedback";
 import { ContributorTable } from "@/components/ContributorTable";
 import { cardFactsFor } from "@/lib/contributor-data";
@@ -112,7 +119,15 @@ export default async function SettingsPage({
 
       <div className="mt-10">
         <SectionManager
-          slug={slug}
+          boardSlug={slug}
+          description="The board was generated from a template. Add whatever the template does not cover, rename what does not fit, and reorder freely."
+          actions={{
+            add: addSection.bind(null, slug),
+            rename: renameSection.bind(null, slug),
+            move: moveSection.bind(null, slug),
+            remove: deleteSection.bind(null, slug),
+            setHidden: setSectionHidden.bind(null, slug),
+          }}
           sections={sections.map((section) => ({
             id: section.id,
             name: section.name,

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/supabase";
 import { hashSecret } from "@/lib/hash";
 import { currentAccount, findAccount } from "@/lib/auth";
+import { visibleTemplates } from "@/lib/template-data";
 import {
   administersOrg,
   loadOrg,
@@ -266,4 +267,47 @@ export async function deleteOrg(
 
   revalidatePath("/", "layout");
   redirect("/");
+}
+
+/**
+ * Choose what every new board in this organization starts from.
+ *
+ * The template has to be one the admin setting it can see, so a private
+ * template cannot be pinned onto an organization by someone who could not
+ * otherwise use it. Boards that already exist are not touched.
+ */
+export async function setOrgDefaultTemplate(
+  slug: string,
+  _prev: OrgResult | null,
+  formData: FormData,
+): Promise<OrgResult> {
+  const auth = await requireAdmin(slug);
+  if (!auth.ok) return auth;
+
+  const me = await currentAccount();
+  const templateId = String(formData.get("template_id") ?? "");
+
+  // Keeping the current default is always allowed, even when it is another
+  // admin's private template this admin could not pick themselves.
+  if (templateId && templateId !== auth.org.default_template_id) {
+    const visible = await visibleTemplates(me?.id ?? null);
+    if (!visible.some((t) => t.id === templateId)) {
+      return { ok: false, error: "Unknown template" };
+    }
+  }
+
+  const { error } = await db
+    .from("organizations")
+    .update({ default_template_id: templateId || null })
+    .eq("id", auth.org.id);
+  if (error) return { ok: false, error: "Could not save that" };
+
+  revalidatePath(`/o/${slug}`, "layout");
+  revalidatePath("/new");
+  return {
+    ok: true,
+    message: templateId
+      ? "New boards in this organization will start from that template."
+      : "No default. New boards pick a template as usual.",
+  };
 }

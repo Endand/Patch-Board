@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/supabase";
 import { hashSecret } from "@/lib/hash";
 import { currentAccount } from "@/lib/auth";
+import { administersOrg, loadOrg } from "@/lib/access";
+import { visibleTemplates } from "@/lib/template-data";
 
 export type CreateResult =
   | { ok: true; slug: string; ownerSecret: string }
@@ -26,7 +28,8 @@ export async function createBoard(
 
   const name = String(formData.get("name") ?? "").trim();
   const subtitle = String(formData.get("subtitle") ?? "").trim();
-  const templateSlug = String(formData.get("template") ?? "");
+  const templateId = String(formData.get("template") ?? "");
+  const orgSlug = String(formData.get("org") ?? "");
   const visibility = String(formData.get("visibility") ?? "public");
   const password = String(formData.get("password") ?? "");
 
@@ -49,12 +52,23 @@ export async function createBoard(
     .maybeSingle();
   if (existing) return { ok: false, error: `The slug "${slug}" is taken` };
 
-  const { data: template } = await db
-    .from("templates")
-    .select("id")
-    .eq("slug", templateSlug)
-    .maybeSingle<{ id: string }>();
-  if (!template) return { ok: false, error: "Unknown template" };
+  // Only into an organization this person runs; otherwise anyone could drop
+  // boards into an organization they have nothing to do with.
+  let org = null;
+  if (orgSlug) {
+    org = await loadOrg(orgSlug);
+    if (!org || !(await administersOrg(org.id, account.id))) {
+      return { ok: false, error: "You do not run that organization" };
+    }
+  }
+
+  // Any template they can see, or the default of the organization the board
+  // is going into, which may be another admin's private one.
+  const allowed =
+    (org && org.default_template_id === templateId) ||
+    (await visibleTemplates(account.id)).some((t) => t.id === templateId);
+  if (!allowed) return { ok: false, error: "Unknown template" };
+  const template = { id: templateId };
 
   const { data: templateSections } = await db
     .from("template_sections")
@@ -77,6 +91,7 @@ export async function createBoard(
       access_hash: password ? await hashSecret(password) : null,
       owner_hash: await hashSecret(ownerSecret),
       owner_user_id: account.id,
+      org_id: org?.id ?? null,
     })
     .select("id")
     .single<{ id: string }>();
@@ -87,11 +102,13 @@ export async function createBoard(
 
   if (templateSections?.length) {
     await db.from("sections").insert(
-      templateSections.map((s) => ({
+      // Renumbered rather than copied, so gaps left by sections deleted from
+      // the template do not carry over to every board made from it.
+      templateSections.map((s, i) => ({
         board_id: board.id,
         group_name: s.group_name,
         name: s.name,
-        position: s.position,
+        position: i,
       })),
     );
   }

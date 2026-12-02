@@ -5,6 +5,8 @@ import { grantForOrg, isOwner, loadOrg } from "@/lib/access";
 import { accountsById, currentAccount } from "@/lib/auth";
 import type { Board } from "@/lib/cards";
 import { OrgSettings } from "./OrgSettings";
+import { OrgDefaultTemplate } from "./OrgDefaultTemplate";
+import { loadTemplate, visibleTemplates } from "@/lib/template-data";
 import { ContributorTable } from "@/components/ContributorTable";
 import { cardFactsFor } from "@/lib/contributor-data";
 import { rankContributors } from "@/lib/contributors";
@@ -45,6 +47,17 @@ export default async function OrgSettingsPage({
     ]);
 
   const boardsInOrg = (inRows ?? []) as Board[];
+
+  // The current default stays selectable even if it is another admin's
+  // private template, so saving the form never silently clears it.
+  const choosable = await visibleTemplates(me?.id ?? null);
+  const current = org.default_template_id
+    ? await loadTemplate(org.default_template_id)
+    : null;
+  const templateChoices = [
+    ...choosable,
+    ...(current && !choosable.some((t) => t.id === current.id) ? [current] : []),
+  ].map((t) => ({ id: t.id, name: t.name }));
   const contributors = rankContributors(
     await cardFactsFor(boardsInOrg.map((b) => b.id)),
   );
@@ -87,6 +100,14 @@ export default async function OrgSettingsPage({
         boardsIn={(inRows ?? []) as Board[]}
         boardsAvailable={(mineRows ?? []) as Board[]}
       />
+
+      <div className="mt-10">
+        <OrgDefaultTemplate
+          slug={slug}
+          current={org.default_template_id}
+          templates={templateChoices}
+        />
+      </div>
 
       <section className="mt-12">
         <h2 className="mb-1 text-lg font-medium">Contributors</h2>

@@ -98,6 +98,24 @@ admins, so a single board can still be shared with someone who has no business
 seeing the rest. Deleting an organization keeps its boards and returns them to
 standing alone.
 
+## Templates
+
+A board starts from a template: the list of sections it is generated with.
+Anyone with an account can make one, blank or as a copy of a template they
+can see, and edit it at `/templates` with the same controls a board's sections
+use. A template can be shared with everyone; only its owner can change it.
+Editing a template only affects boards created afterwards.
+
+An organization can set a default template. Creating a board from the
+organization preselects it, though it can still be changed for that board.
+
+## Contributors
+
+Admins can narrow a board or move page to one person's feedback, and see who
+has contributed most, per board and added up across an organization. A
+contributor is a name, matched regardless of case and spacing. Names are
+typed rather than verified, so treat the ranking as good faith.
+
 ## Sections
 
 Boards are generated from a template, but nothing stays fixed. An admin can

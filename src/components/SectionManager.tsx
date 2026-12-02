@@ -1,31 +1,55 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
-import { GroupPicker } from "./GroupPicker";
-import { ClearSection } from "@/components/ClearSection";
 import {
-  addSection,
-  deleteSection,
-  moveSection,
-  renameSection,
-  setSectionHidden,
-  type SectionResult,
-} from "./sections";
+  useActionState,
+  useState,
+  useTransition,
+  type ReactNode,
+} from "react";
+import { GroupPicker } from "@/components/GroupPicker";
+import { ClearSection } from "@/components/ClearSection";
+
+export type SectionResult =
+  | { ok: true; message?: string }
+  | { ok: false; error: string };
 
 export type ManagedSection = {
   id: string;
   name: string;
   group_name: string | null;
-  is_hidden: boolean;
-  cardCount: number;
+  is_hidden?: boolean;
+  cardCount?: number;
+};
+
+/**
+ * What the editor does to the sections, supplied by whoever renders it.
+ *
+ * A board and a template are edited with exactly the same controls; only
+ * where the changes land differs. The page binds its own server actions to
+ * the board or template and passes them in.
+ */
+export type SectionActions = {
+  add: (prev: SectionResult | null, formData: FormData) => Promise<SectionResult>;
+  rename: (id: string, name: string, group: string) => Promise<SectionResult>;
+  move: (id: string, direction: "up" | "down") => Promise<SectionResult>;
+  remove: (id: string) => Promise<SectionResult>;
+  /** Boards only: a template section has nothing to hide. */
+  setHidden?: (id: string, hidden: boolean) => Promise<SectionResult>;
 };
 
 export function SectionManager({
-  slug,
   sections,
+  actions,
+  boardSlug,
+  title = "Sections",
+  description,
 }: {
-  slug: string;
   sections: ManagedSection[];
+  actions: SectionActions;
+  /** When set, sections with feedback offer to clear it. */
+  boardSlug?: string;
+  title?: string;
+  description?: ReactNode;
 }) {
   const groups = [
     ...new Set(sections.map((s) => s.group_name).filter(Boolean)),
@@ -36,24 +60,22 @@ export function SectionManager({
     SectionResult | null,
     FormData
   >(async (prev, formData) => {
-    const result = await addSection(slug, prev, formData);
+    const result = await actions.add(prev, formData);
     if (result.ok) setNewGroup("");
     return result;
   }, null);
 
   return (
     <section className="panel p-5">
-      <h2 className="mb-1 text-lg font-medium">Sections</h2>
-      <p className="mb-4 text-sm text-muted">
-        The board was generated from a template. Add whatever the template does
-        not cover, rename what does not fit, and reorder freely.
-      </p>
+      <h2 className="mb-1 text-lg font-medium">{title}</h2>
+      {description && <p className="mb-4 text-sm text-muted">{description}</p>}
 
       <ol className="mb-5 space-y-1.5">
         {sections.map((section, i) => (
           <Row
             key={section.id}
-            slug={slug}
+            actions={actions}
+            boardSlug={boardSlug}
             section={section}
             groups={groups}
             first={i === 0}
@@ -94,13 +116,15 @@ export function SectionManager({
 }
 
 function Row({
-  slug,
+  actions,
+  boardSlug,
   section,
   groups,
   first,
   last,
 }: {
-  slug: string;
+  actions: SectionActions;
+  boardSlug?: string;
   section: ManagedSection;
   groups: string[];
   first: boolean;
@@ -115,6 +139,8 @@ function Row({
 
   const run = (fn: () => Promise<SectionResult>) =>
     start(async () => setState(await fn()));
+  const cards = section.cardCount ?? 0;
+  const { setHidden } = actions;
 
   return (
     <li className="rounded border border-edge bg-background px-3 py-2">
@@ -137,12 +163,7 @@ function Row({
             disabled={pending}
             onClick={() =>
               run(async () => {
-                const result = await renameSection(
-                  slug,
-                  section.id,
-                  name,
-                  group,
-                );
+                const result = await actions.rename(section.id, name, group);
                 if (result.ok) setEditing(false);
                 return result;
               })
@@ -173,17 +194,19 @@ function Row({
           <span className={section.is_hidden ? "text-muted line-through" : ""}>
             {section.name}
           </span>
-          {section.cardCount > 0 && (
+          {cards > 0 && (
             <>
               <span className="text-xs text-muted">
-                {section.cardCount} {section.cardCount === 1 ? "card" : "cards"}
+                {cards} {cards === 1 ? "card" : "cards"}
               </span>
-              <ClearSection
-                slug={slug}
-                sectionId={section.id}
-                sectionName={section.name}
-                count={section.cardCount}
-              />
+              {boardSlug && (
+                <ClearSection
+                  slug={boardSlug}
+                  sectionId={section.id}
+                  sectionName={section.name}
+                  count={cards}
+                />
+              )}
             </>
           )}
 
@@ -191,7 +214,7 @@ function Row({
             <button
               type="button"
               disabled={pending || first}
-              onClick={() => run(() => moveSection(slug, section.id, "up"))}
+              onClick={() => run(() => actions.move(section.id, "up"))}
               className="rounded px-1.5 py-0.5 enabled:hover:text-foreground disabled:opacity-30"
               aria-label={`Move ${section.name} up`}
             >
@@ -200,7 +223,7 @@ function Row({
             <button
               type="button"
               disabled={pending || last}
-              onClick={() => run(() => moveSection(slug, section.id, "down"))}
+              onClick={() => run(() => actions.move(section.id, "down"))}
               className="rounded px-1.5 py-0.5 enabled:hover:text-foreground disabled:opacity-30"
               aria-label={`Move ${section.name} down`}
             >
@@ -214,30 +237,28 @@ function Row({
             >
               Rename
             </button>
-            <button
-              type="button"
-              disabled={pending}
-              onClick={() =>
-                run(() =>
-                  setSectionHidden(slug, section.id, !section.is_hidden),
-                )
-              }
-              className="rounded px-1.5 py-0.5 hover:text-foreground"
-            >
-              {section.is_hidden ? "Show" : "Hide"}
-            </button>
+            {setHidden && (
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() =>
+                  run(() => setHidden(section.id, !section.is_hidden))
+                }
+                className="rounded px-1.5 py-0.5 hover:text-foreground"
+              >
+                {section.is_hidden ? "Show" : "Hide"}
+              </button>
+            )}
 
             {confirming ? (
               <>
                 <button
                   type="button"
                   disabled={pending}
-                  onClick={() => run(() => deleteSection(slug, section.id))}
+                  onClick={() => run(() => actions.remove(section.id))}
                   className="rounded px-1.5 py-0.5 font-medium text-rose-500"
                 >
-                  {section.cardCount > 0
-                    ? `Delete with ${section.cardCount}`
-                    : "Confirm"}
+                  {cards > 0 ? `Delete with ${cards}` : "Confirm"}
                 </button>
                 <button
                   type="button"

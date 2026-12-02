@@ -81,12 +81,20 @@ export default async function OrgPage({
               {boards.length} {boards.length === 1 ? "board" : "boards"}
             </span>
             {admin && (
-              <Link
-                href={`/o/${slug}/settings`}
-                className="rounded border border-edge px-2 py-0.5 text-xs text-foreground"
-              >
-                Manage
-              </Link>
+              <>
+                <Link
+                  href={`/new?org=${encodeURIComponent(slug)}`}
+                  className="btn-primary rounded px-2 py-0.5 text-xs font-medium"
+                >
+                  New board
+                </Link>
+                <Link
+                  href={`/o/${slug}/settings`}
+                  className="rounded border border-edge px-2 py-0.5 text-xs text-foreground"
+                >
+                  Manage
+                </Link>
+              </>
             )}
           </div>
         </div>

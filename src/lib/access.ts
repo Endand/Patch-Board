@@ -25,6 +25,7 @@ export type OrgRow = {
   description: string | null;
   owner_user_id: string | null;
   access_hash: string | null;
+  default_template_id: string | null;
 };
 
 export type Grant = "none" | "read" | "write" | "owner";
@@ -183,7 +184,9 @@ export async function administersOrg(
 export async function loadOrg(slug: string): Promise<OrgRow | null> {
   const { data } = await db
     .from("organizations")
-    .select("id, slug, name, description, owner_user_id, access_hash")
+    .select(
+      "id, slug, name, description, owner_user_id, access_hash, default_template_id",
+    )
     .eq("slug", slug)
     .maybeSingle<OrgRow>();
   return data ?? null;

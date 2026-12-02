@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useActionState, useState } from "react";
 import { createBoard, type CreateResult } from "./actions";
 
-type Template = { slug: string; name: string; description: string | null };
+type Template = { id: string; name: string; description: string | null };
+type Org = { slug: string; name: string; default_template_id: string | null };
 
 const VISIBILITY = [
   {
@@ -24,8 +25,28 @@ const VISIBILITY = [
   },
 ];
 
-export function NewBoardForm({ templates }: { templates: Template[] }) {
+export function NewBoardForm({
+  templates,
+  orgs,
+  initialOrg = "",
+}: {
+  templates: Template[];
+  /** Organizations this person administers, the only ones they can add to. */
+  orgs: Org[];
+  initialOrg?: string;
+}) {
   const [visibility, setVisibility] = useState("public");
+  const [org, setOrg] = useState(initialOrg);
+
+  // An organization's default wins when it is chosen, and choosing a
+  // different organization moves to that one's default. Picking a template
+  // by hand afterwards still sticks for this board.
+  const defaultFor = (slug: string) =>
+    orgs.find((o) => o.slug === slug)?.default_template_id ?? null;
+  const fallback = templates[0]?.id ?? "";
+  const [template, setTemplate] = useState(
+    defaultFor(initialOrg) ?? fallback,
+  );
   const [state, action, pending] = useActionState<CreateResult | null, FormData>(
     createBoard,
     null,
@@ -74,18 +95,55 @@ export function NewBoardForm({ templates }: { templates: Template[] }) {
         />
       </Field>
 
-      <Field label="Template">
+      {orgs.length > 0 && (
+        <Field label="Organization" hint="Optional">
+          <select
+            id="pb-new-org"
+            name="org"
+            value={org}
+            onChange={(e) => {
+              setOrg(e.target.value);
+              setTemplate(defaultFor(e.target.value) ?? template);
+            }}
+            className="w-full rounded border border-edge bg-background px-3 py-2 text-sm"
+          >
+            <option value="">None, a board on its own</option>
+            {orgs.map((o) => (
+              <option key={o.slug} value={o.slug}>
+                {o.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+
+      <Field
+        label="Template"
+        hint={
+          org && defaultFor(org) === template
+            ? "This organization's default"
+            : undefined
+        }
+      >
         <select
+          id="pb-new-template"
           name="template"
-          defaultValue={templates[0]?.slug}
+          value={template}
+          onChange={(e) => setTemplate(e.target.value)}
           className="w-full rounded border border-edge bg-background px-3 py-2 text-sm"
         >
           {templates.map((t) => (
-            <option key={t.slug} value={t.slug}>
+            <option key={t.id} value={t.id}>
               {t.name}
             </option>
           ))}
         </select>
+        <Link
+          href="/templates"
+          className="mt-1.5 inline-block text-xs text-muted underline-offset-2 hover:underline"
+        >
+          Make or edit templates
+        </Link>
       </Field>
 
       <fieldset>

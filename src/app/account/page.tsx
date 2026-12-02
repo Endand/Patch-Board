@@ -147,6 +147,12 @@ export default async function AccountPage({
           >
             New organization
           </Link>
+          <Link
+            href="/templates"
+            className="rounded-lg border border-edge px-3 py-1.5 text-sm transition hover:border-edge-strong"
+          >
+            Templates
+          </Link>
         </div>
       </section>
 

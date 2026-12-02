@@ -3,8 +3,8 @@
  *
  * Run with:  npm run seed
  *
- * Safe to re-run. Templates upsert on slug, and boards are skipped if a board
- * with that slug already exists, so existing cards are never disturbed.
+ * Safe to re-run. A template or board that already exists is left alone, so
+ * edits made in the app and existing cards are never disturbed.
  */
 import { hashSecret } from "../src/lib/hash.ts";
 import { SMASH_FIGHTER, type Template } from "../src/lib/templates.ts";
@@ -38,18 +38,26 @@ async function db(
 }
 
 async function seedTemplate(template: Template): Promise<string> {
-  const [row] = (await db("templates?on_conflict=slug", {
+  // Templates are edited in the app now, so the database is the source of
+  // truth. Only create one that is missing; never rewrite one that exists.
+  const existing = (await db(
+    `templates?slug=eq.${template.slug}&select=id`,
+  )) as { id: string }[];
+  if (existing.length) {
+    console.log(`template ${template.slug}: exists, left as is`);
+    return existing[0].id;
+  }
+
+  const [row] = (await db("templates", {
     method: "POST",
-    prefer: "return=representation,resolution=merge-duplicates",
     body: JSON.stringify({
       slug: template.slug,
       name: template.name,
       description: template.description,
+      is_public: true,
     }),
   })) as { id: string }[];
 
-  // Rewrite the section list wholesale so edits to templates.ts take effect.
-  await db(`template_sections?template_id=eq.${row.id}`, { method: "DELETE" });
   await db("template_sections", {
     method: "POST",
     prefer: "return=minimal",
@@ -63,7 +71,7 @@ async function seedTemplate(template: Template): Promise<string> {
     ),
   });
 
-  console.log(`template ${template.slug}: ${template.sections.length} sections`);
+  console.log(`template ${template.slug}: created, ${template.sections.length} sections`);
   return row.id;
 }
 
