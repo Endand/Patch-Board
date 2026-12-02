@@ -65,6 +65,8 @@ export function BoardSettings({
   org = null,
   currentUserId,
   cardCount,
+  part,
+  danger,
 }: {
   slug: string;
   name: string;
@@ -78,6 +80,10 @@ export function BoardSettings({
   org?: { slug: string; name: string } | null;
   currentUserId: string | null;
   cardCount: number;
+  /** Which tab of the settings page this is drawn on. */
+  part: "general" | "people" | "advanced";
+  /** Other destructive controls to list with deleting the board. */
+  danger?: React.ReactNode;
 }) {
   const router = useRouter();
 
@@ -119,302 +125,323 @@ export function BoardSettings({
   >(() => rotateOwnerSecret(slug), null);
 
   return (
-    <div className="space-y-10">
-      <Panel title="Details">
-        <form action={detailAction} className="space-y-3">
-          <Field label="Name">
-            <input
-              name="name"
-              defaultValue={name}
-              required
-              maxLength={80}
-              className="w-full rounded border border-edge bg-background px-3 py-2 text-sm outline-none focus:border-edge-strong"
-            />
-          </Field>
-          <Field label="Subtitle" hint="Optional">
-            <input
-              name="subtitle"
-              defaultValue={subtitle ?? ""}
-              maxLength={120}
-              className="w-full rounded border border-edge bg-background px-3 py-2 text-sm outline-none focus:border-edge-strong"
-            />
-          </Field>
-          <Submit pending={detailPending}>Save details</Submit>
-          <Result state={detailState} />
-        </form>
-        <p className="mt-2 text-xs text-muted">
-          The board&apos;s web address does not change, so existing links keep
-          working.
-        </p>
-      </Panel>
+    <div className="space-y-6">
+      {part === "general" && (
+        <>
+          <Panel title="Details">
+            <form action={detailAction} className="space-y-3">
+              <Field label="Name">
+                <input
+                  name="name"
+                  defaultValue={name}
+                  required
+                  maxLength={80}
+                  className="w-full rounded border border-edge bg-background px-3 py-2 text-sm outline-none focus:border-edge-strong"
+                />
+              </Field>
+              <Field label="Subtitle" hint="Optional">
+                <input
+                  name="subtitle"
+                  defaultValue={subtitle ?? ""}
+                  maxLength={120}
+                  className="w-full rounded border border-edge bg-background px-3 py-2 text-sm outline-none focus:border-edge-strong"
+                />
+              </Field>
+              <Submit pending={detailPending}>Save details</Submit>
+              <Result state={detailState} />
+            </form>
+            <p className="mt-2 text-xs text-muted">
+              The board&apos;s web address does not change, so existing links
+              keep working.
+            </p>
+          </Panel>
 
-      <Panel title="Access">
-        <form action={accessAction} className="space-y-3">
-          <fieldset>
-            <legend className="mb-1.5 block text-sm font-medium">
-              Visibility
-            </legend>
-            <div className="space-y-1.5">
-              {VISIBILITY.map((option) => (
-                <label
-                  key={option.value}
-                  className="flex cursor-pointer gap-2.5 rounded border border-edge bg-background p-2.5"
-                >
-                  <input
-                    type="radio"
-                    name="visibility"
-                    value={option.value}
-                    checked={chosen === option.value}
-                    onChange={(e) => setChosen(e.target.value)}
-                    className="mt-0.5 accent-current"
-                  />
-                  <span>
-                    <span className="block text-sm font-medium">
-                      {option.label}
-                    </span>
-                    <span className="block text-xs text-muted">
-                      {option.hint}
-                    </span>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-
-          <Field
-            label="Board password"
-            hint={hasPassword ? "Blank keeps the current one" : "Not set yet"}
-          >
-            <input
-              name="password"
-              type="text"
-              autoComplete="off"
-              placeholder={hasPassword ? "Unchanged" : "Set a password"}
-              className="w-full rounded border border-edge bg-background px-3 py-2 text-sm outline-none focus:border-edge-strong"
-            />
-          </Field>
-
-          {hasPassword && chosen === "public" && (
-            <label className="flex items-center gap-2 text-xs text-muted">
-              <input
-                type="checkbox"
-                name="clear_password"
-                className="accent-current"
-              />
-              Remove the password entirely
-            </label>
-          )}
-
-          <Submit pending={accessPending}>Save access</Submit>
-          <Result state={accessState} />
-        </form>
-        <p className="mt-2 text-xs text-muted">
-          Changing the password does not sign out people who already unlocked
-          the board. Rotate the owner secret below if you need to lock everyone
-          out.
-        </p>
-      </Panel>
-
-      <Panel title="Card fields">
-        <p className="mb-4 text-sm text-muted">
-          What every card on this board has to carry. Type and title are always
-          required.
-        </p>
-        <form action={fieldAction} className="space-y-3">
-          {FIELDS.map((field) => {
-            const current =
-              field.key === "author_name_mode"
-                ? fields.authorName
-                : field.key === "body_mode"
-                  ? fields.body
-                  : fields.mediaUrl;
-            return (
-              <div
-                key={field.key}
-                className="flex flex-wrap items-center justify-between gap-2 rounded border border-edge bg-background p-2.5"
-              >
-                <span>
-                  <span className="block text-sm font-medium">
-                    {field.label}
-                  </span>
-                  <span className="block text-xs text-muted">{field.hint}</span>
-                </span>
-                <span className="flex gap-1">
-                  {MODES.map((mode) => (
+          <Panel title="Access">
+            <form action={accessAction} className="space-y-3">
+              <fieldset>
+                <legend className="mb-1.5 block text-sm font-medium">
+                  Visibility
+                </legend>
+                <div className="space-y-1.5">
+                  {VISIBILITY.map((option) => (
                     <label
-                      key={mode}
-                      className="cursor-pointer rounded px-2 py-1 text-xs has-checked:bg-surface has-checked:font-medium"
+                      key={option.value}
+                      className="flex cursor-pointer gap-2.5 rounded border border-edge bg-background p-2.5"
                     >
                       <input
                         type="radio"
-                        name={field.key}
-                        value={mode}
-                        defaultChecked={current === mode}
-                        className="sr-only"
+                        name="visibility"
+                        value={option.value}
+                        checked={chosen === option.value}
+                        onChange={(e) => setChosen(e.target.value)}
+                        className="mt-0.5 accent-current"
                       />
-                      {mode[0].toUpperCase() + mode.slice(1)}
+                      <span>
+                        <span className="block text-sm font-medium">
+                          {option.label}
+                        </span>
+                        <span className="block text-xs text-muted">
+                          {option.hint}
+                        </span>
+                      </span>
                     </label>
                   ))}
-                </span>
-              </div>
-            );
-          })}
-          <Submit pending={fieldPending}>Save fields</Submit>
-          <Result state={fieldState} />
-        </form>
-      </Panel>
+                </div>
+              </fieldset>
 
-      <Panel title="Admins">
-        <p className="mb-4 text-sm text-muted">
-          Admins can moderate cards and change these settings. Everyone listed
-          here has the same powers, except that the owner cannot be removed.
-        </p>
-
-        <ul className="mb-4 space-y-2">
-          {admins.map((admin) => (
-            <li
-              key={admin.id}
-              className="flex flex-wrap items-center gap-2 rounded border border-edge bg-background px-3 py-2 text-sm"
-            >
-              <span>{admin.label}</span>
-              {admin.primary && (
-                <span className="rounded-full border border-edge px-1.5 py-0.5 text-[11px] text-muted">
-                  Owner
-                </span>
-              )}
-              {org && inherited.some((i) => i.id === admin.id) && (
-                <span
-                  className="rounded-full border border-edge px-1.5 py-0.5 text-[11px] text-muted"
-                  title={`Also an admin of ${org.name}, so removing them here would not remove their access`}
-                >
-                  Also via {org.name}
-                </span>
-              )}
-              {admin.id === currentUserId && (
-                <span className="text-xs text-muted">you</span>
-              )}
-              {!admin.primary && (
-                <RemoveAdmin slug={slug} userId={admin.id} />
-              )}
-            </li>
-          ))}
-          {org &&
-            inherited
-              .filter((i) => !i.direct)
-              .map((admin) => (
-                <li
-                  key={`org-${admin.id}`}
-                  className="flex flex-wrap items-center gap-2 rounded border border-dashed border-edge px-3 py-2 text-sm"
-                >
-                  <span>{admin.label}</span>
-                  <span className="rounded-full border border-edge px-1.5 py-0.5 text-[11px] text-muted">
-                    Via {org.name}
-                  </span>
-                  {admin.id === currentUserId && (
-                    <span className="text-xs text-muted">you</span>
-                  )}
-                  <a
-                    href={`/o/${org.slug}/settings`}
-                    className="ml-auto text-xs text-muted hover:text-foreground"
-                  >
-                    Manage in {org.name}
-                  </a>
-                </li>
-              ))}
-        </ul>
-
-        <form action={adminAction} className="flex flex-wrap gap-2">
-          <input
-            name="who"
-            required
-            autoComplete="off"
-            placeholder="Their GitHub or Discord username"
-            className="min-w-0 flex-1 rounded border border-edge bg-background px-3 py-2 text-sm outline-none focus:border-edge-strong"
-          />
-          <Submit pending={adminPending}>Add admin</Submit>
-        </form>
-        <p className="mt-2 text-xs text-muted">
-          They need to have signed in to Patch Board at least once. Matched
-          exactly, and nothing here reveals who else has an account.
-        </p>
-        <Result state={adminState} />
-      </Panel>
-
-      <Panel title="Owner secret">
-        <p className="mb-3 text-sm text-muted">
-          Replace the secret if it leaked. The old one stops working
-          immediately.
-        </p>
-        <form action={secretAction}>
-          <Submit pending={secretPending}>Issue a new secret</Submit>
-        </form>
-        {secretState?.ok && secretState.ownerSecret && (
-          <p className="mt-3 rounded border border-edge bg-background px-3 py-2 font-mono text-lg">
-            {secretState.ownerSecret}
-          </p>
-        )}
-        <Result state={secretState} />
-      </Panel>
-
-      {isPrimaryOwner && (
-        <section className="panel p-5 border-rose-500/40">
-          <h2 className="mb-1 text-lg font-medium">Delete this board</h2>
-          <p className="mb-4 text-sm text-muted">
-            Removes {name}, its {cardCount}{" "}
-            {cardCount === 1 ? "card" : "cards"} and every section. There is no
-            undo and the link stops working for everyone.
-          </p>
-          {armed ? (
-            <form action={deleteAction} className="space-y-3">
-              <Field label={`Type "${name}" to confirm`}>
+              <Field
+                label="Board password"
+                hint={
+                  hasPassword ? "Blank keeps the current one" : "Not set yet"
+                }
+              >
                 <input
-                  name="confirm"
+                  name="password"
+                  type="text"
                   autoComplete="off"
-                  className="w-full rounded border border-edge bg-background px-3 py-2 text-sm outline-none focus:border-rose-500"
+                  placeholder={hasPassword ? "Unchanged" : "Set a password"}
+                  className="w-full rounded border border-edge bg-background px-3 py-2 text-sm outline-none focus:border-edge-strong"
                 />
               </Field>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="submit"
-                  disabled={deletePending}
-                  className="rounded bg-rose-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
-                >
-                  {deletePending ? "Deleting..." : "Delete permanently"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setArmed(false)}
-                  className="rounded px-3 py-1.5 text-sm text-muted hover:text-foreground"
-                >
-                  Cancel
-                </button>
-              </div>
-              <Result state={deleteState} />
+
+              {hasPassword && chosen === "public" && (
+                <label className="flex items-center gap-2 text-xs text-muted">
+                  <input
+                    type="checkbox"
+                    name="clear_password"
+                    className="accent-current"
+                  />
+                  Remove the password entirely
+                </label>
+              )}
+
+              <Submit pending={accessPending}>Save access</Submit>
+              <Result state={accessState} />
             </form>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setArmed(true)}
-              className="rounded border border-rose-500/40 px-3 py-1.5 text-sm text-rose-500"
-            >
-              Delete board
-            </button>
-          )}
-        </section>
+            <p className="mt-2 text-xs text-muted">
+              Changing the password does not sign out people who already
+              unlocked the board. Rotate the owner secret below if you need to
+              lock everyone out.
+            </p>
+          </Panel>
+
+          <Panel title="Card fields">
+            <p className="mb-4 text-sm text-muted">
+              What every card on this board has to carry. Type and title are
+              always required.
+            </p>
+            <form action={fieldAction} className="space-y-3">
+              {FIELDS.map((field) => {
+                const current =
+                  field.key === "author_name_mode"
+                    ? fields.authorName
+                    : field.key === "body_mode"
+                      ? fields.body
+                      : fields.mediaUrl;
+                return (
+                  <div
+                    key={field.key}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded border border-edge bg-background p-2.5"
+                  >
+                    <span>
+                      <span className="block text-sm font-medium">
+                        {field.label}
+                      </span>
+                      <span className="block text-xs text-muted">
+                        {field.hint}
+                      </span>
+                    </span>
+                    <span className="flex gap-1">
+                      {MODES.map((mode) => (
+                        <label
+                          key={mode}
+                          className="cursor-pointer rounded px-2 py-1 text-xs has-checked:bg-surface has-checked:font-medium"
+                        >
+                          <input
+                            type="radio"
+                            name={field.key}
+                            value={mode}
+                            defaultChecked={current === mode}
+                            className="sr-only"
+                          />
+                          {mode[0].toUpperCase() + mode.slice(1)}
+                        </label>
+                      ))}
+                    </span>
+                  </div>
+                );
+              })}
+              <Submit pending={fieldPending}>Save fields</Submit>
+              <Result state={fieldState} />
+            </form>
+          </Panel>
+        </>
       )}
 
-      <Panel title="Session">
-        <button
-          type="button"
-          onClick={async () => {
-            await signOut(slug);
-            router.push(`/b/${slug}`);
-          }}
-          className="rounded border border-edge px-3 py-1.5 text-sm"
-        >
-          Sign out of this board
-        </button>
-      </Panel>
+      {part === "people" && (
+        <Panel title="Admins">
+          <p className="mb-4 text-sm text-muted">
+            Admins can moderate cards and change these settings. Everyone listed
+            here has the same powers, except that the owner cannot be removed.
+          </p>
+
+          <ul className="mb-4 space-y-2">
+            {admins.map((admin) => (
+              <li
+                key={admin.id}
+                className="flex flex-wrap items-center gap-2 rounded border border-edge bg-background px-3 py-2 text-sm"
+              >
+                <span>{admin.label}</span>
+                {admin.primary && (
+                  <span className="rounded-full border border-edge px-1.5 py-0.5 text-[11px] text-muted">
+                    Owner
+                  </span>
+                )}
+                {org && inherited.some((i) => i.id === admin.id) && (
+                  <span
+                    className="rounded-full border border-edge px-1.5 py-0.5 text-[11px] text-muted"
+                    title={`Also an admin of ${org.name}, so removing them here would not remove their access`}
+                  >
+                    Also via {org.name}
+                  </span>
+                )}
+                {admin.id === currentUserId && (
+                  <span className="text-xs text-muted">you</span>
+                )}
+                {!admin.primary && (
+                  <RemoveAdmin slug={slug} userId={admin.id} />
+                )}
+              </li>
+            ))}
+            {org &&
+              inherited
+                .filter((i) => !i.direct)
+                .map((admin) => (
+                  <li
+                    key={`org-${admin.id}`}
+                    className="flex flex-wrap items-center gap-2 rounded border border-dashed border-edge px-3 py-2 text-sm"
+                  >
+                    <span>{admin.label}</span>
+                    <span className="rounded-full border border-edge px-1.5 py-0.5 text-[11px] text-muted">
+                      Via {org.name}
+                    </span>
+                    {admin.id === currentUserId && (
+                      <span className="text-xs text-muted">you</span>
+                    )}
+                    <a
+                      href={`/o/${org.slug}/settings`}
+                      className="ml-auto text-xs text-muted hover:text-foreground"
+                    >
+                      Manage in {org.name}
+                    </a>
+                  </li>
+                ))}
+          </ul>
+
+          <form action={adminAction} className="flex flex-wrap gap-2">
+            <input
+              name="who"
+              required
+              autoComplete="off"
+              placeholder="Their GitHub or Discord username"
+              className="min-w-0 flex-1 rounded border border-edge bg-background px-3 py-2 text-sm outline-none focus:border-edge-strong"
+            />
+            <Submit pending={adminPending}>Add admin</Submit>
+          </form>
+          <p className="mt-2 text-xs text-muted">
+            They need to have signed in to Patch Board at least once. Matched
+            exactly, and nothing here reveals who else has an account.
+          </p>
+          <Result state={adminState} />
+        </Panel>
+      )}
+
+      {part === "advanced" && (
+        <>
+          <Panel title="Owner secret">
+            <p className="mb-3 text-sm text-muted">
+              Replace the secret if it leaked. The old one stops working
+              immediately.
+            </p>
+            <form action={secretAction}>
+              <Submit pending={secretPending}>Issue a new secret</Submit>
+            </form>
+            {secretState?.ok && secretState.ownerSecret && (
+              <p className="mt-3 rounded border border-edge bg-background px-3 py-2 font-mono text-lg">
+                {secretState.ownerSecret}
+              </p>
+            )}
+            <Result state={secretState} />
+          </Panel>
+
+          <Panel title="Session">
+            <button
+              type="button"
+              onClick={async () => {
+                await signOut(slug);
+                router.push(`/b/${slug}`);
+              }}
+              className="rounded border border-edge px-3 py-1.5 text-sm"
+            >
+              Sign out of this board
+            </button>
+          </Panel>
+
+          <section className="space-y-4">
+            <div>
+              <h2 className="text-lg font-medium text-rose-500">Danger zone</h2>
+              <p className="text-sm text-muted">These cannot be undone.</p>
+            </div>
+            {danger}
+            {isPrimaryOwner && (
+              <div className="rounded-lg border border-rose-500/40 p-5">
+                <h3 className="mb-1 font-medium">Delete this board</h3>
+                <p className="mb-4 text-sm text-muted">
+                  Removes {name}, its {cardCount}{" "}
+                  {cardCount === 1 ? "card" : "cards"} and every section. There
+                  is no undo and the link stops working for everyone.
+                </p>
+                {armed ? (
+                  <form action={deleteAction} className="space-y-3">
+                    <Field label={`Type "${name}" to confirm`}>
+                      <input
+                        name="confirm"
+                        autoComplete="off"
+                        className="w-full rounded border border-edge bg-background px-3 py-2 text-sm outline-none focus:border-rose-500"
+                      />
+                    </Field>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="submit"
+                        disabled={deletePending}
+                        className="rounded bg-rose-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+                      >
+                        {deletePending ? "Deleting..." : "Delete permanently"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setArmed(false)}
+                        className="rounded px-3 py-1.5 text-sm text-muted hover:text-foreground"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                    <Result state={deleteState} />
+                  </form>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setArmed(true)}
+                    className="rounded border border-rose-500/40 px-3 py-1.5 text-sm text-rose-500"
+                  >
+                    Delete board
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
+        </>
+      )}
     </div>
   );
 }

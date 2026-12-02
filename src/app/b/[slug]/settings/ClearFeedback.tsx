@@ -28,7 +28,7 @@ export function ClearFeedback({
   );
 
   return (
-    <div className="mt-8 rounded-lg border border-rose-500/40 p-5">
+    <div className="rounded-lg border border-rose-500/40 p-5">
       <h3 className="mb-1 font-medium">Clear all feedback</h3>
       <p className="mb-4 text-sm text-muted">
         Deletes all {count} {count === 1 ? "card" : "cards"} on this board and
