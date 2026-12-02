@@ -5,6 +5,9 @@ import { grantForOrg, isOwner, loadOrg } from "@/lib/access";
 import { accountsById, currentAccount } from "@/lib/auth";
 import type { Board } from "@/lib/cards";
 import { OrgSettings } from "./OrgSettings";
+import { ContributorTable } from "@/components/ContributorTable";
+import { cardFactsFor } from "@/lib/contributor-data";
+import { rankContributors } from "@/lib/contributors";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +43,11 @@ export default async function OrgSettingsPage({
         .is("org_id", null)
         .order("created_at"),
     ]);
+
+  const boardsInOrg = (inRows ?? []) as Board[];
+  const contributors = rankContributors(
+    await cardFactsFor(boardsInOrg.map((b) => b.id)),
+  );
 
   const adminIds = (adminRows ?? []).map((r) => r.user_id as string);
   const people = await accountsById(
@@ -79,6 +87,23 @@ export default async function OrgSettingsPage({
         boardsIn={(inRows ?? []) as Board[]}
         boardsAvailable={(mineRows ?? []) as Board[]}
       />
+
+      <section className="mt-12">
+        <h2 className="mb-1 text-lg font-medium">Contributors</h2>
+        <p className="mb-4 text-sm text-muted">
+          Feedback added up across all {boardsInOrg.length}{" "}
+          {boardsInOrg.length === 1 ? "board" : "boards"} in {org.name},
+          counting the cards that exist now. The same name on two boards counts
+          as one person.
+        </p>
+        <div className="panel p-5">
+          <ContributorTable
+            contributors={contributors}
+            showBoards
+            idPrefix="pb-org-rank"
+          />
+        </div>
+      </section>
     </main>
   );
 }

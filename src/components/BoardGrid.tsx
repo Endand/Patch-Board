@@ -10,32 +10,59 @@ import {
   type CardType,
   type Section,
 } from "@/lib/cards";
+import { contributorKey, rankContributors } from "@/lib/contributors";
+import { FromFilter } from "@/components/FromFilter";
 
 export function BoardGrid({
   slug,
   sections,
   cards,
+  isAdmin = false,
+  initialFrom = null,
 }: {
   slug: string;
   sections: Section[];
   cards: Card[];
+  /** Admins can narrow the board to one person's feedback. */
+  isAdmin?: boolean;
+  /** Contributor key to start filtered to, from a ranking link. */
+  initialFrom?: string | null;
 }) {
   // Empty means no filter rather than "hide everything", so a board opens
   // showing all of its feedback.
   const [active, setActive] = useState<Set<CardType>>(new Set());
   const [hideEmpty, setHideEmpty] = useState(false);
+  const [from, setFrom] = useState<string | null>(isAdmin ? initialFrom : null);
+
+  const contributors = useMemo(
+    () => (isAdmin ? rankContributors(cards) : []),
+    [cards, isAdmin],
+  );
+
+  // The person filter applies first, so the type chips count what that
+  // person said rather than the whole board.
+  const byPerson = useMemo(
+    () =>
+      from === null
+        ? cards
+        : cards.filter((c) => contributorKey(c.author_name) === from),
+    [cards, from],
+  );
 
   const totals = useMemo(() => {
     const counts = new Map<CardType, number>();
-    for (const card of cards) {
+    for (const card of byPerson) {
       counts.set(card.type, (counts.get(card.type) ?? 0) + 1);
     }
     return counts;
-  }, [cards]);
+  }, [byPerson]);
 
   const visible = useMemo(
-    () => (active.size === 0 ? cards : cards.filter((c) => active.has(c.type))),
-    [cards, active],
+    () =>
+      active.size === 0
+        ? byPerson
+        : byPerson.filter((c) => active.has(c.type)),
+    [byPerson, active],
   );
 
   const bySection = useMemo(() => {
@@ -57,7 +84,7 @@ export function BoardGrid({
     });
   }
 
-  const filtering = active.size > 0;
+  const filtering = active.size > 0 || from !== null;
   const groups = groupSections(sections);
 
   return (
@@ -74,7 +101,7 @@ export function BoardGrid({
               aria-pressed={on}
               title={`${on ? "Stop showing only" : "Show only"} ${meta.label}`}
               className={`chip ${meta.tone} inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition ${
-                filtering && !on ? "opacity-40 hover:opacity-70" : ""
+                active.size > 0 && !on ? "opacity-40 hover:opacity-70" : ""
               }`}
             >
               <span aria-hidden>{meta.glyph}</span>
@@ -84,10 +111,22 @@ export function BoardGrid({
           );
         })}
 
+        {isAdmin && (
+          <FromFilter
+            id="pb-board-from"
+            contributors={contributors}
+            value={from}
+            onChange={setFrom}
+          />
+        )}
+
         {filtering && (
           <button
             type="button"
-            onClick={() => setActive(new Set())}
+            onClick={() => {
+              setActive(new Set());
+              setFrom(null);
+            }}
             className="rounded-full border border-edge px-2.5 py-1 text-xs text-muted transition hover:text-foreground"
           >
             Clear filter

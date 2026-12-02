@@ -6,15 +6,19 @@ import { currentAccount } from "@/lib/auth";
 import type { Card, Section } from "@/lib/cards";
 import { PasswordGate } from "@/components/PasswordGate";
 import { BoardGrid } from "@/components/BoardGrid";
+import { contributorKey } from "@/lib/contributors";
 
 export const dynamic = "force-dynamic";
 
 export default async function BoardPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ from?: string }>;
 }) {
   const { slug } = await params;
+  const { from } = await searchParams;
 
   const board = await loadBoard(slug);
   if (!board) notFound();
@@ -112,7 +116,14 @@ export default async function BoardPage({
         )}
       </header>
 
-      <BoardGrid slug={slug} sections={sections} cards={cards} />
+      <BoardGrid
+        slug={slug}
+        sections={sections}
+        cards={cards}
+        isAdmin={owner}
+        // Only honoured for admins, so a shared link cannot expose the view.
+        initialFrom={owner && typeof from === "string" ? contributorKey(from) : null}
+      />
     </main>
   );
 }

@@ -8,6 +8,9 @@ import { BoardSettings } from "./BoardSettings";
 import { ModerationQueue } from "./ModerationQueue";
 import { SectionManager } from "./SectionManager";
 import { ClearFeedback } from "./ClearFeedback";
+import { ContributorTable } from "@/components/ContributorTable";
+import { cardFactsFor } from "@/lib/contributor-data";
+import { rankContributors } from "@/lib/contributors";
 
 export const dynamic = "force-dynamic";
 
@@ -54,10 +57,14 @@ export default async function SettingsPage({
     );
   }
 
-  const [{ data: adminRows }, me] = await Promise.all([
+  const [{ data: adminRows }, me, facts] = await Promise.all([
     db.from("board_admins").select("user_id").eq("board_id", board.id),
     currentAccount(),
+    // Paged separately from the queue above, so a board past 1000 cards
+    // still ranks everyone rather than whoever fit in the first page.
+    cardFactsFor([board.id]),
   ]);
+  const contributors = rankContributors(facts);
 
   const adminIds = (adminRows ?? []).map((r) => r.user_id as string);
   const people = await accountsById(
@@ -115,6 +122,22 @@ export default async function SettingsPage({
           }))}
         />
       </div>
+
+      <section className="mt-12">
+        <h2 className="mb-1 text-lg font-medium">Contributors</h2>
+        <p className="mb-4 text-sm text-muted">
+          Who has given the most feedback on this board, counting the cards that
+          exist now. Names are typed by whoever posts, not verified, and match
+          regardless of capitals. Select a name to see only their feedback.
+        </p>
+        <div className="panel p-5">
+          <ContributorTable
+            contributors={contributors}
+            boardSlug={slug}
+            idPrefix="pb-board-rank"
+          />
+        </div>
+      </section>
 
       <section className="mt-12">
         <h2 className="mb-1 text-lg font-medium">Feedback</h2>

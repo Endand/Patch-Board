@@ -11,6 +11,8 @@ import {
   type Section,
 } from "@/lib/cards";
 import { CardItem } from "@/components/CardItem";
+import { FromFilter } from "@/components/FromFilter";
+import { contributorKey, rankContributors } from "@/lib/contributors";
 
 /** Statuses that mean "already dealt with", offered as quick hide toggles. */
 const RESOLVED: CardStatus[] = ["acknowledged", "fixed", "wontfix"];
@@ -30,14 +32,29 @@ export function SectionCards({
 }) {
   const [activeTypes, setActiveTypes] = useState<Set<CardType>>(new Set());
   const [hidden, setHidden] = useState<Set<CardStatus>>(new Set());
+  const [from, setFrom] = useState<string | null>(null);
+
+  const contributors = useMemo(
+    () => (isOwner ? rankContributors(cards) : []),
+    [cards, isOwner],
+  );
+
+  // One person first, so the chips below count only what they said.
+  const byPerson = useMemo(
+    () =>
+      from === null
+        ? cards
+        : cards.filter((c) => contributorKey(c.author_name) === from),
+    [cards, from],
+  );
 
   const totals = useMemo(() => {
     const counts = new Map<CardType, number>();
-    for (const card of cards) {
+    for (const card of byPerson) {
       counts.set(card.type, (counts.get(card.type) ?? 0) + 1);
     }
     return counts;
-  }, [cards]);
+  }, [byPerson]);
 
   const statusTotals = useMemo(() => {
     const counts = new Map<CardStatus, number>();
@@ -49,12 +66,12 @@ export function SectionCards({
 
   const visible = useMemo(
     () =>
-      cards.filter(
+      byPerson.filter(
         (card) =>
           (activeTypes.size === 0 || activeTypes.has(card.type)) &&
           !hidden.has(card.status),
       ),
-    [cards, activeTypes, hidden],
+    [byPerson, activeTypes, hidden],
   );
 
   function toggleType(type: CardType) {
@@ -76,7 +93,7 @@ export function SectionCards({
   }
 
   const filteringTypes = activeTypes.size > 0;
-  const filtering = filteringTypes || hidden.size > 0;
+  const filtering = filteringTypes || hidden.size > 0 || from !== null;
   const offered = RESOLVED.filter((s) => (statusTotals.get(s) ?? 0) > 0);
 
   if (cards.length === 0) return null;
@@ -106,12 +123,22 @@ export function SectionCards({
             );
           })}
 
+          {isOwner && (
+            <FromFilter
+              id="pb-section-from"
+              contributors={contributors}
+              value={from}
+              onChange={setFrom}
+            />
+          )}
+
           {filtering && (
             <button
               type="button"
               onClick={() => {
                 setActiveTypes(new Set());
                 setHidden(new Set());
+                setFrom(null);
               }}
               className="rounded-full border border-edge px-2.5 py-1 text-xs text-muted transition hover:text-foreground"
             >
