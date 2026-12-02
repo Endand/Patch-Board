@@ -17,6 +17,7 @@ import {
 type FieldMode = "required" | "optional" | "hidden";
 
 type Admin = { id: string; label: string; primary: boolean };
+type InheritedAdmin = { id: string; label: string; direct: boolean };
 
 const FIELDS: {
   key: "author_name_mode" | "body_mode" | "media_url_mode";
@@ -60,6 +61,8 @@ export function BoardSettings({
   hasPassword,
   fields,
   admins,
+  inherited = [],
+  org = null,
   currentUserId,
   cardCount,
 }: {
@@ -70,6 +73,9 @@ export function BoardSettings({
   hasPassword: boolean;
   fields: { authorName: FieldMode; body: FieldMode; mediaUrl: FieldMode };
   admins: Admin[];
+  /** Admins of the organization this board belongs to. */
+  inherited?: InheritedAdmin[];
+  org?: { slug: string; name: string } | null;
   currentUserId: string | null;
   cardCount: number;
 }) {
@@ -276,6 +282,14 @@ export function BoardSettings({
                   Owner
                 </span>
               )}
+              {org && inherited.some((i) => i.id === admin.id) && (
+                <span
+                  className="rounded-full border border-edge px-1.5 py-0.5 text-[11px] text-muted"
+                  title={`Also an admin of ${org.name}, so removing them here would not remove their access`}
+                >
+                  Also via {org.name}
+                </span>
+              )}
               {admin.id === currentUserId && (
                 <span className="text-xs text-muted">you</span>
               )}
@@ -284,6 +298,29 @@ export function BoardSettings({
               )}
             </li>
           ))}
+          {org &&
+            inherited
+              .filter((i) => !i.direct)
+              .map((admin) => (
+                <li
+                  key={`org-${admin.id}`}
+                  className="flex flex-wrap items-center gap-2 rounded border border-dashed border-edge px-3 py-2 text-sm"
+                >
+                  <span>{admin.label}</span>
+                  <span className="rounded-full border border-edge px-1.5 py-0.5 text-[11px] text-muted">
+                    Via {org.name}
+                  </span>
+                  {admin.id === currentUserId && (
+                    <span className="text-xs text-muted">you</span>
+                  )}
+                  <a
+                    href={`/o/${org.slug}/settings`}
+                    className="ml-auto text-xs text-muted hover:text-foreground"
+                  >
+                    Manage in {org.name}
+                  </a>
+                </li>
+              ))}
         </ul>
 
         <form action={adminAction} className="flex flex-wrap gap-2">
@@ -291,7 +328,7 @@ export function BoardSettings({
             name="who"
             required
             autoComplete="off"
-            placeholder="Their GitHub username"
+            placeholder="Their GitHub or Discord username"
             className="min-w-0 flex-1 rounded border border-edge bg-background px-3 py-2 text-sm outline-none focus:border-edge-strong"
           />
           <Submit pending={adminPending}>Add admin</Submit>

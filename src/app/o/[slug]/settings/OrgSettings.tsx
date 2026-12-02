@@ -154,7 +154,7 @@ export function OrgSettings({
             name="who"
             required
             autoComplete="off"
-            placeholder="Their GitHub username"
+            placeholder="Their GitHub or Discord username"
             className="min-w-0 flex-1 rounded border border-edge bg-background px-3 py-2 text-sm outline-none focus:border-edge-strong"
           />
           <Submit pending={adminPending}>Add admin</Submit>

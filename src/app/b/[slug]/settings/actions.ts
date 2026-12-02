@@ -4,7 +4,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/supabase";
 import { hashSecret } from "@/lib/hash";
-import { grantFor, isOwner, loadBoard, lockBoard } from "@/lib/access";
+import {
+  administersOrg,
+  grantFor,
+  isOwner,
+  loadBoard,
+  lockBoard,
+} from "@/lib/access";
 import { currentAccount, findAccount } from "@/lib/auth";
 
 export type SettingsResult =
@@ -191,6 +197,12 @@ export async function addAdmin(
   }
 
   const userId = invitee.id;
+  if (auth.board.org_id && (await administersOrg(auth.board.org_id, userId))) {
+    return {
+      ok: false,
+      error: `${invitee.label} is already an admin here through this board's organization.`,
+    };
+  }
   if (userId === auth.board.owner_user_id) {
     return { ok: false, error: "That account already owns this board" };
   }

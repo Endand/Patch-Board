@@ -79,6 +79,31 @@ export default async function SettingsPage({
   );
   const label = (id: string) => people.get(id)?.label ?? "Unknown account";
 
+  // Everyone who runs the organization runs this board too. They are shown
+  // here so the list is the truth about who has access, but managed there.
+  const { data: org } = board.org_id
+    ? await db
+        .from("organizations")
+        .select("slug, name, owner_user_id")
+        .eq("id", board.org_id)
+        .maybeSingle<{ slug: string; name: string; owner_user_id: string | null }>()
+    : { data: null };
+  const { data: orgAdminRows } = board.org_id
+    ? await db.from("org_admins").select("user_id").eq("org_id", board.org_id)
+    : { data: [] };
+  const orgPeople = [
+    ...(org?.owner_user_id ? [org.owner_user_id] : []),
+    ...(orgAdminRows ?? []).map((r) => r.user_id as string),
+  ];
+  const orgLabels = await accountsById(orgPeople);
+  const inherited = org
+    ? orgPeople.map((id) => ({
+        id,
+        label: orgLabels.get(id)?.label ?? "Unknown account",
+        direct: id === board.owner_user_id || adminIds.includes(id),
+      }))
+    : [];
+
   const admins = [
     ...(board.owner_user_id
       ? [{ id: board.owner_user_id, label: label(board.owner_user_id), primary: true }]
@@ -113,6 +138,8 @@ export default async function SettingsPage({
           mediaUrl: board.media_url_mode,
         }}
         admins={admins}
+        inherited={inherited}
+        org={org ? { slug: org.slug, name: org.name } : null}
         currentUserId={me?.id ?? null}
         cardCount={cards.length}
       />
