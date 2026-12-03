@@ -13,6 +13,7 @@ import {
   STATUS_LABEL,
   formatDate,
   type Card,
+  type CardStatus,
   type BoardTag,
   type Section,
 } from "@/lib/cards";
@@ -20,7 +21,7 @@ import { setVoted, useClientKey, useHasVoted } from "@/lib/identity";
 import { CardEditForm } from "@/components/CardEditForm";
 import { MediaEmbed } from "@/components/MediaEmbed";
 import { StatusTitle } from "@/components/StatusTitle";
-import { TodoButton } from "@/components/TodoButton";
+import { TodoButton, useCardView } from "@/components/TodoButton";
 import { TakenBy } from "@/components/TakenBy";
 import { TagChip, tagStyle } from "@/components/TagChip";
 
@@ -55,6 +56,7 @@ export function CardItem({
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [pending, start] = useTransition();
+  const [view, change] = useCardView(card.status, todo?.inList ?? false, takers);
 
   const mine = Boolean(key) && card.author_key === key;
   const edited = card.updated_at && card.updated_at !== card.created_at;
@@ -122,9 +124,9 @@ export function CardItem({
           ) : (
             tag && <TagChip name={tag.name} color={tag.color} size="xs" />
           )}
-          {card.status !== "open" && (
+          {view.status !== "open" && (
             <span className="rounded-full border border-edge px-2 py-0.5 text-[11px] text-muted">
-              {STATUS_LABEL[card.status]}
+              {STATUS_LABEL[view.status]}
             </span>
           )}
           <span className="ml-auto flex items-center gap-2">
@@ -162,7 +164,7 @@ export function CardItem({
         ) : (
           <>
             <h3 className="mt-2 font-medium">
-              <StatusTitle title={card.title} status={card.status} />
+              <StatusTitle title={card.title} status={view.status} />
             </h3>
             {card.body && (
               <p className="mt-1 whitespace-pre-wrap text-sm text-muted">
@@ -184,19 +186,24 @@ export function CardItem({
             </span>
           )}
 
-          {takers.length > 0 && !editing && (
+          {view.takers.length > 0 && !editing && (
             <TakenBy
               slug={slug}
               cardId={card.id}
-              status={card.status}
-              takers={takers}
+              status={view.status}
+              takers={view.takers}
               canRelease={isOwner}
             />
           )}
 
           {todo && !editing && (
             <span className="ml-auto">
-              <TodoButton slug={slug} cardId={card.id} inTodo={todo.inList} />
+              <TodoButton
+                slug={slug}
+                cardId={card.id}
+                inTodo={view.inTodo}
+                onTake={() => change({ take: true })}
+              />
             </span>
           )}
 
@@ -216,16 +223,13 @@ export function CardItem({
               {/* Keyed on the status: the to-do list changes it too, and an
                   uncontrolled select would keep showing the old one. */}
               <select
-                key={card.status}
-                defaultValue={card.status}
-                disabled={pending}
+                key={view.status}
+                defaultValue={view.status}
                 onChange={(e) =>
                   start(async () => {
-                    const r = await setCardStatus(
-                      slug,
-                      card.id,
-                      e.target.value,
-                    );
+                    const status = e.target.value as CardStatus;
+                    change({ status });
+                    const r = await setCardStatus(slug, card.id, status);
                     if (!r.ok) setError(r.error);
                   })
                 }

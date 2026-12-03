@@ -8,11 +8,12 @@ import {
   STATUS_LABEL,
   formatDate,
   type Card,
+  type CardStatus,
   type BoardTag,
   type Section,
 } from "@/lib/cards";
 import { CardEditForm } from "@/components/CardEditForm";
-import { TodoButton } from "@/components/TodoButton";
+import { TodoButton, useCardView } from "@/components/TodoButton";
 import { TakenBy } from "@/components/TakenBy";
 import { TagChip } from "@/components/TagChip";
 
@@ -79,6 +80,7 @@ function Row({
   const [confirming, setConfirming] = useState(false);
   const [editing, setEditing] = useState(false);
   const [pending, start] = useTransition();
+  const [view, change] = useCardView(card.status, inTodo ?? false, takers);
   const edited = card.updated_at && card.updated_at !== card.created_at;
 
   return (
@@ -130,15 +132,20 @@ function Row({
           <TakenBy
             slug={slug}
             cardId={card.id}
-            status={card.status}
-            takers={takers}
+            status={view.status}
+            takers={view.takers}
             canRelease
           />
         )}
 
         {inTodo !== null && !editing && (
           <span className="ml-auto">
-            <TodoButton slug={slug} cardId={card.id} inTodo={inTodo} />
+            <TodoButton
+              slug={slug}
+              cardId={card.id}
+              inTodo={view.inTodo}
+              onTake={() => change({ take: true })}
+            />
           </span>
         )}
 
@@ -155,12 +162,13 @@ function Row({
         <label className="flex items-center gap-1">
           <span className="sr-only">Status</span>
           <select
-            key={card.status}
-            defaultValue={card.status}
-            disabled={pending}
+            key={view.status}
+            defaultValue={view.status}
             onChange={(e) =>
               start(async () => {
-                const r = await setCardStatus(slug, card.id, e.target.value);
+                const status = e.target.value as CardStatus;
+                change({ status });
+                const r = await setCardStatus(slug, card.id, status);
                 if (!r.ok) setError(r.error);
               })
             }

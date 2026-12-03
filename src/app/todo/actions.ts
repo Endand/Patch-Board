@@ -68,10 +68,22 @@ export async function addCardToTodo(
   slug: string,
   cardId: string,
 ): Promise<TodoResult> {
-  const account = await currentAccount();
+  // Independent lookups, made together rather than one after another.
+  const [account, board, { data: card }] = await Promise.all([
+    currentAccount(),
+    loadBoard(slug),
+    db
+      .from("cards")
+      .select("id, board_id, title, status")
+      .eq("id", cardId)
+      .maybeSingle<{
+        id: string;
+        board_id: string;
+        title: string;
+        status: string;
+      }>(),
+  ]);
   if (!account) return { ok: false, error: "Sign in to keep a to-do list" };
-
-  const board = await loadBoard(slug);
   if (!board || !(await canTakeOn(board, account.id))) {
     return {
       ok: false,
@@ -79,14 +91,9 @@ export async function addCardToTodo(
         "Only this board's admins and contributors can take on its feedback",
     };
   }
-
-  const { data: card } = await db
-    .from("cards")
-    .select("id, title, status")
-    .eq("id", cardId)
-    .eq("board_id", board.id)
-    .maybeSingle<{ id: string; title: string; status: string }>();
-  if (!card) return { ok: false, error: "Feedback not found" };
+  if (!card || card.board_id !== board.id) {
+    return { ok: false, error: "Feedback not found" };
+  }
 
   const { error } = await db.from("todos").insert({
     user_id: account.id,

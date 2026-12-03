@@ -1,4 +1,5 @@
 import "server-only";
+import { after } from "next/server";
 import { db } from "@/lib/supabase";
 import { accountsById, currentAccount } from "@/lib/auth";
 
@@ -7,8 +8,8 @@ import { accountsById, currentAccount } from "@/lib/auth";
  *
  * Each entry carries a summary written at the time ("Marked "Jab is slow"
  * fixed"), so it reads correctly even after the card or tag it mentions is
- * gone. Recording never blocks the action itself: if it fails, the change
- * still happened and only the note of it is lost.
+ * gone. Recording never blocks or delays the action itself: if it fails, the
+ * change still happened and only the note of it is lost.
  */
 export async function logActivity(entry: {
   boardId?: string | null;
@@ -18,19 +19,22 @@ export async function logActivity(entry: {
   cardId?: string | null;
 }) {
   if (!entry.boardId && !entry.orgId) return;
-  try {
-    const account = await currentAccount();
-    await db.from("activity").insert({
-      board_id: entry.boardId ?? null,
-      org_id: entry.orgId ?? null,
-      actor_id: account?.id ?? null,
-      action: entry.action,
-      summary: entry.summary.slice(0, 500),
-      card_id: entry.cardId ?? null,
-    });
-  } catch {
-    // The history is a record, not a gate.
-  }
+  // Written once the response has gone out, so it never slows the action.
+  after(async () => {
+    try {
+      const account = await currentAccount();
+      await db.from("activity").insert({
+        board_id: entry.boardId ?? null,
+        org_id: entry.orgId ?? null,
+        actor_id: account?.id ?? null,
+        action: entry.action,
+        summary: entry.summary.slice(0, 500),
+        card_id: entry.cardId ?? null,
+      });
+    } catch {
+      // The history is a record, not a gate.
+    }
+  });
 }
 
 /** A card's title, shortened and quoted, for writing into a summary. */
