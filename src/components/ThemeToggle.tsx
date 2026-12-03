@@ -1,11 +1,6 @@
 "use client";
 
-import {
-  setTheme,
-  useTheme,
-  THEME_STORAGE,
-  type Theme,
-} from "@/lib/identity";
+import { setTheme, useTheme, THEME_STORAGE, type Theme } from "@/lib/identity";
 
 const OPTIONS: { value: Theme; label: string; glyph: string }[] = [
   { value: "light", label: "Light", glyph: "☀" },

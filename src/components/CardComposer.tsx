@@ -35,19 +35,19 @@ export function CardComposer({
   const [name, setName] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
-  const [state, action, pending] = useActionState<ActionResult | null, FormData>(
-    async (prev, formData) => {
-      const result = await createCard(slug, prev, formData);
-      if (result.ok) {
-        setDisplayName(String(formData.get("author_name") ?? "").trim());
-        formRef.current?.reset();
-        setName(null);
-        setOpen(false);
-      }
-      return result;
-    },
-    null,
-  );
+  const [state, action, pending] = useActionState<
+    ActionResult | null,
+    FormData
+  >(async (prev, formData) => {
+    const result = await createCard(slug, prev, formData);
+    if (result.ok) {
+      setDisplayName(String(formData.get("author_name") ?? "").trim());
+      formRef.current?.reset();
+      setName(null);
+      setOpen(false);
+    }
+    return result;
+  }, null);
 
   if (!open) {
     return (
@@ -62,11 +62,7 @@ export function CardComposer({
   }
 
   return (
-    <form
-      ref={formRef}
-      action={action}
-      className="panel p-4"
-    >
+    <form ref={formRef} action={action} className="panel p-4">
       <input type="hidden" name="section_id" value={sectionId} />
       <input type="hidden" name="type" value={type} />
       <input type="hidden" name="author_key" value={key} />
@@ -126,7 +122,10 @@ export function CardComposer({
               name="media_url"
               type="url"
               required={fields.mediaUrl === "required"}
-              placeholder={label("Clip link: YouTube, Streamable, Twitch or image", fields.mediaUrl)}
+              placeholder={label(
+                "Clip link: YouTube, Streamable, Twitch or image",
+                fields.mediaUrl,
+              )}
               className="w-full rounded border border-edge bg-background px-3 py-2 text-sm outline-none focus:border-edge-strong"
             />
           )}

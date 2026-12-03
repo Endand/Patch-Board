@@ -7,8 +7,10 @@ import { administersOrg, grantFor, isOwner, loadBoard } from "@/lib/access";
 import { canEditTemplate, loadTemplate } from "@/lib/template-data";
 import { sameTagName, tagColumn, tagsFor, type TagScope } from "@/lib/tags";
 import { isHexColor } from "@/lib/tag-colors";
+import { logActivity } from "@/lib/activity";
 
-export type TagResult = { ok: true; message?: string } | { ok: false; error: string };
+export type TagResult =
+  { ok: true; message?: string } | { ok: false; error: string };
 
 const SCOPES: TagScope[] = ["org", "board", "template"];
 
@@ -50,8 +52,16 @@ async function ownerOf(tagId: string) {
       template_id: string | null;
     }>();
   if (!data) return null;
-  const scope: TagScope = data.org_id ? "org" : data.board_id ? "board" : "template";
-  return { tag: data, scope, ownerId: (data.org_id ?? data.board_id ?? data.template_id)! };
+  const scope: TagScope = data.org_id
+    ? "org"
+    : data.board_id
+      ? "board"
+      : "template";
+  return {
+    tag: data,
+    scope,
+    ownerId: (data.org_id ?? data.board_id ?? data.template_id)!,
+  };
 }
 
 /** A board tag may not shadow one its organization already provides. */
@@ -67,6 +77,21 @@ async function clashesWithOrg(scope: TagScope, ownerId: string, name: string) {
   return orgTags.find((t) => sameTagName(t.name, name)) ?? null;
 }
 
+/** Tags on templates are not part of any board's history. */
+async function logTag(
+  scope: TagScope,
+  ownerId: string,
+  action: string,
+  summary: string,
+) {
+  if (scope === "template") return;
+  await logActivity({
+    [scope === "org" ? "orgId" : "boardId"]: ownerId,
+    action,
+    summary,
+  });
+}
+
 export async function addTag(
   scope: TagScope,
   ownerId: string,
@@ -78,7 +103,9 @@ export async function addTag(
     return { ok: false, error: "You cannot change these tags" };
   }
 
-  const name = String(formData.get("name") ?? "").trim().replace(/\s+/g, " ");
+  const name = String(formData.get("name") ?? "")
+    .trim()
+    .replace(/\s+/g, " ");
   if (!name) return { ok: false, error: "Name the tag" };
   if (name.length > 30) return { ok: false, error: "Keep it to 30 characters" };
 
@@ -101,11 +128,15 @@ export async function addTag(
   });
   if (error) return { ok: false, error: "Could not add that tag" };
 
+  await logTag(scope, ownerId, "tag.add", `Added the tag #${name}`);
   revalidatePath("/", "layout");
   return { ok: true, message: `Added ${name}.` };
 }
 
-export async function renameTag(tagId: string, name: string): Promise<TagResult> {
+export async function renameTag(
+  tagId: string,
+  name: string,
+): Promise<TagResult> {
   const found = await ownerOf(tagId);
   if (!found) return { ok: false, error: "Tag not found" };
   if (!(await mayEdit(found.scope, found.ownerId))) {
@@ -114,18 +145,30 @@ export async function renameTag(tagId: string, name: string): Promise<TagResult>
 
   const clean = name.trim().replace(/\s+/g, " ");
   if (!clean) return { ok: false, error: "Name the tag" };
-  if (clean.length > 30) return { ok: false, error: "Keep it to 30 characters" };
+  if (clean.length > 30)
+    return { ok: false, error: "Keep it to 30 characters" };
 
   const siblings = await tagsFor(found.scope, found.ownerId);
   if (siblings.some((t) => t.id !== tagId && sameTagName(t.name, clean))) {
     return { ok: false, error: `There is already a "${clean}" tag` };
   }
   if (await clashesWithOrg(found.scope, found.ownerId, clean)) {
-    return { ok: false, error: `The organization already has a "${clean}" tag` };
+    return {
+      ok: false,
+      error: `The organization already has a "${clean}" tag`,
+    };
   }
 
   // Renaming keeps every card's tag, since cards point at the tag itself.
   await db.from("tags").update({ name: clean }).eq("id", tagId);
+  if (clean !== found.tag.name) {
+    await logTag(
+      found.scope,
+      found.ownerId,
+      "tag.rename",
+      `Renamed the tag #${found.tag.name} to #${clean}`,
+    );
+  }
   revalidatePath("/", "layout");
   return { ok: true, message: "Renamed." };
 }
@@ -145,6 +188,14 @@ export async function setTagColor(
   }
 
   await db.from("tags").update({ color }).eq("id", tagId);
+  await logTag(
+    found.scope,
+    found.ownerId,
+    "tag.color",
+    color
+      ? `Changed the color of #${found.tag.name}`
+      : `Set #${found.tag.name} back to its automatic color`,
+  );
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -158,6 +209,12 @@ export async function removeTag(tagId: string): Promise<TagResult> {
   }
 
   await db.from("tags").delete().eq("id", tagId);
+  await logTag(
+    found.scope,
+    found.ownerId,
+    "tag.remove",
+    `Removed the tag #${found.tag.name}`,
+  );
   revalidatePath("/", "layout");
   return { ok: true, message: `Removed ${found.tag.name}.` };
 }

@@ -21,6 +21,7 @@ import { CardEditForm } from "@/components/CardEditForm";
 import { MediaEmbed } from "@/components/MediaEmbed";
 import { StatusTitle } from "@/components/StatusTitle";
 import { TodoButton } from "@/components/TodoButton";
+import { TakenBy } from "@/components/TakenBy";
 import { TagChip, tagStyle } from "@/components/TagChip";
 
 export function CardItem({
@@ -32,6 +33,7 @@ export function CardItem({
   canVote,
   isOwner,
   canTag = false,
+  takers = [],
 }: {
   card: Card;
   slug: string;
@@ -43,6 +45,8 @@ export function CardItem({
   isOwner: boolean;
   /** Admins and contributors can change which tag the card carries. */
   canTag?: boolean;
+  /** Who has it on their to-do list, shown to admins and contributors. */
+  takers?: { label: string; days: number; you: boolean }[];
 }) {
   const meta = CARD_TYPE_META[card.type];
   const tag = card.tag_id ? tags.find((t) => t.id === card.tag_id) : undefined;
@@ -178,6 +182,16 @@ export function CardItem({
             >
               edited
             </span>
+          )}
+
+          {takers.length > 0 && !editing && (
+            <TakenBy
+              slug={slug}
+              cardId={card.id}
+              status={card.status}
+              takers={takers}
+              canRelease={isOwner}
+            />
           )}
 
           {todo && !editing && (

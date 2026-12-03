@@ -25,7 +25,11 @@ export function TagPicker({
     <fieldset>
       <legend className="sr-only">What it is about</legend>
       <input type="hidden" name="tag_id" value={value} />
-      <div id={id} role="radiogroup" className="flex flex-wrap items-center gap-1.5">
+      <div
+        id={id}
+        role="radiogroup"
+        className="flex flex-wrap items-center gap-1.5"
+      >
         <span className="mr-0.5 text-xs text-muted">About</span>
         {tags.map((t) => {
           const on = value === t.id;

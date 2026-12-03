@@ -93,6 +93,9 @@ export async function createBoard(
       owner_hash: await hashSecret(ownerSecret),
       owner_user_id: account.id,
       org_id: org?.id ?? null,
+      // Feedback needs a name by default, so it can be followed up and
+      // credited. Admins can relax it in the board's settings.
+      author_name_mode: "required",
     })
     .select("id")
     .single<{ id: string }>();

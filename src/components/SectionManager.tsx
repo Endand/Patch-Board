@@ -1,17 +1,11 @@
 "use client";
 
-import {
-  useActionState,
-  useState,
-  useTransition,
-  type ReactNode,
-} from "react";
+import { useActionState, useState, useTransition, type ReactNode } from "react";
 import { GroupPicker } from "@/components/GroupPicker";
 import { ClearSection } from "@/components/ClearSection";
 
 export type SectionResult =
-  | { ok: true; message?: string }
-  | { ok: false; error: string };
+  { ok: true; message?: string } | { ok: false; error: string };
 
 export type ManagedSection = {
   id: string;
@@ -29,7 +23,10 @@ export type ManagedSection = {
  * the board or template and passes them in.
  */
 export type SectionActions = {
-  add: (prev: SectionResult | null, formData: FormData) => Promise<SectionResult>;
+  add: (
+    prev: SectionResult | null,
+    formData: FormData,
+  ) => Promise<SectionResult>;
   rename: (id: string, name: string, group: string) => Promise<SectionResult>;
   move: (id: string, direction: "up" | "down") => Promise<SectionResult>;
   remove: (id: string) => Promise<SectionResult>;

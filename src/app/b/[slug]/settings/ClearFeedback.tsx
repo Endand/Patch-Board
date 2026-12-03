@@ -18,14 +18,14 @@ export function ClearFeedback({
   count: number;
 }) {
   const [armed, setArmed] = useState(false);
-  const [state, action, pending] = useActionState<ActionResult | null, FormData>(
-    async (prev, formData) => {
-      const result = await deleteAllCards(slug, prev, formData);
-      if (result.ok) setArmed(false);
-      return result;
-    },
-    null,
-  );
+  const [state, action, pending] = useActionState<
+    ActionResult | null,
+    FormData
+  >(async (prev, formData) => {
+    const result = await deleteAllCards(slug, prev, formData);
+    if (result.ok) setArmed(false);
+    return result;
+  }, null);
 
   return (
     <div className="rounded-lg border border-rose-500/40 p-5">

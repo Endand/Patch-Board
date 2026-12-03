@@ -125,9 +125,7 @@ export function ContributorTable({
                     c.label
                   )}
                 </td>
-                <td className="py-2 pr-3 text-right tabular-nums">
-                  {c.total}
-                </td>
+                <td className="py-2 pr-3 text-right tabular-nums">{c.total}</td>
                 <td className="py-2 pr-3">
                   <span className="flex flex-wrap gap-1">
                     {typesIn(c.byType).map((t) => (
@@ -147,7 +145,9 @@ export function ContributorTable({
                     {c.boards}
                   </td>
                 )}
-                <td className="py-2 text-xs text-muted">{formatDate(c.last)}</td>
+                <td className="py-2 text-xs text-muted">
+                  {formatDate(c.last)}
+                </td>
               </tr>
             ))}
           </tbody>

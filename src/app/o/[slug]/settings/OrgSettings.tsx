@@ -2,11 +2,13 @@
 
 import { useActionState, useState, useTransition } from "react";
 import type { Board } from "@/lib/cards";
+import { MakeOwner } from "@/components/MakeOwner";
 import {
   addOrgAdmin,
   deleteOrg,
   removeOrgAdmin,
   setBoardOrg,
+  transferOrg,
   updateOrg,
   updateOrgPassword,
   type OrgResult,
@@ -97,7 +99,11 @@ export function OrgSettings({
             <form action={passwordAction} className="space-y-3">
               <Field
                 label="Password"
-                hint={hasPassword ? "Replaces the current one" : "Not set"}
+                hint={
+                  hasPassword
+                    ? "Replaces the current one and signs out everyone who used it"
+                    : "Not set"
+                }
               >
                 <input
                   name="password"
@@ -148,10 +154,19 @@ export function OrgSettings({
                   <span className="text-xs text-muted">you</span>
                 )}
                 {!admin.primary && (
-                  <RowAction
-                    label="Remove"
-                    run={() => removeOrgAdmin(slug, admin.id)}
-                  />
+                  <span className="ml-auto flex flex-wrap items-center justify-end gap-3">
+                    {isPrimaryOwner && (
+                      <MakeOwner
+                        label={admin.label}
+                        what="organization"
+                        run={() => transferOrg(slug, admin.id)}
+                      />
+                    )}
+                    <RowAction
+                      label="Remove"
+                      run={() => removeOrgAdmin(slug, admin.id)}
+                    />
+                  </span>
                 )}
               </li>
             ))}

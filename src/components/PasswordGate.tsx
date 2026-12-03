@@ -30,16 +30,13 @@ export function PasswordGate({
   reason: "read" | "write";
 }) {
   const copy = COPY[reason];
-  const [state, action, pending] = useActionState<ActionResult | null, FormData>(
-    (prev, formData) => submitPassword(slug, prev, formData),
-    null,
-  );
+  const [state, action, pending] = useActionState<
+    ActionResult | null,
+    FormData
+  >((prev, formData) => submitPassword(slug, prev, formData), null);
 
   return (
-    <form
-      action={action}
-      className="panel p-5"
-    >
+    <form action={action} className="panel p-5">
       <h2 className="font-medium">{copy.title(boardName)}</h2>
       <p className="mt-1 text-sm text-muted">{copy.hint}</p>
 
@@ -66,9 +63,7 @@ export function PasswordGate({
           {state.error}
         </p>
       )}
-      {copy.footer && (
-        <p className="mt-3 text-xs text-muted">{copy.footer}</p>
-      )}
+      {copy.footer && <p className="mt-3 text-xs text-muted">{copy.footer}</p>}
     </form>
   );
 }

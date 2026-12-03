@@ -1,12 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { MakeOwner } from "@/components/MakeOwner";
 import { useActionState, useState, useTransition } from "react";
 import {
   addAdmin,
   deleteBoard,
   removeAdmin,
   rotateOwnerSecret,
+  transferBoard,
   signOut,
   updateAccess,
   updateDetails,
@@ -219,9 +221,9 @@ export function BoardSettings({
               <Result state={accessState} />
             </form>
             <p className="mt-2 text-xs text-muted">
-              Changing the password does not sign out people who already
-              unlocked the board. Rotate the owner secret below if you need to
-              lock everyone out.
+              Changing or removing the password signs out everyone who unlocked
+              the board with the old one. Admins, contributors and anyone let in
+              by the organization keep their access.
             </p>
           </Panel>
 
@@ -309,7 +311,16 @@ export function BoardSettings({
                   <span className="text-xs text-muted">you</span>
                 )}
                 {!admin.primary && (
-                  <RemoveAdmin slug={slug} userId={admin.id} />
+                  <span className="ml-auto flex flex-wrap items-center justify-end gap-3">
+                    {isPrimaryOwner && (
+                      <MakeOwner
+                        label={admin.label}
+                        what="board"
+                        run={() => transferBoard(slug, admin.id)}
+                      />
+                    )}
+                    <RemoveAdmin slug={slug} userId={admin.id} />
+                  </span>
                 )}
               </li>
             ))}

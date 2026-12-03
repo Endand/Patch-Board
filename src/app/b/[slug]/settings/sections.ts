@@ -3,10 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/supabase";
 import { grantFor, isOwner, loadBoard } from "@/lib/access";
+import { logActivity } from "@/lib/activity";
 
 export type SectionResult =
-  | { ok: true; message?: string }
-  | { ok: false; error: string };
+  { ok: true; message?: string } | { ok: false; error: string };
 
 async function requireOwner(slug: string) {
   const board = await loadBoard(slug);
@@ -107,6 +107,13 @@ export async function addSection(
   // so adding "Side Special 2" lands with the other specials.
   if (group) await placeWithGroup(auth.board.id, created.id, group);
 
+  await logActivity({
+    boardId: auth.board.id,
+    action: "section.add",
+    summary: group
+      ? `Added the section ${name} under ${group}`
+      : `Added the section ${name}`,
+  });
   revalidatePath(`/b/${slug}`, "layout");
   return { ok: true, message: `Added ${name}.` };
 }
@@ -142,6 +149,24 @@ export async function renameSection(
     await placeWithGroup(auth.board.id, sectionId, group);
   }
 
+  if (before) {
+    const renamed = before.name !== trimmed;
+    const regrouped = before.group_name !== group;
+    if (renamed || regrouped) {
+      await logActivity({
+        boardId: auth.board.id,
+        action: "section.rename",
+        summary: [
+          renamed
+            ? `Renamed the section ${before.name} to ${trimmed}`
+            : `Moved the section ${trimmed}`,
+          regrouped ? (group ? `into ${group}` : "out of its group") : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
+      });
+    }
+  }
   revalidatePath(`/b/${slug}`, "layout");
   return { ok: true, message: group ? `Moved to ${group}.` : "Renamed." };
 }
@@ -161,6 +186,15 @@ export async function setSectionHidden(
     .eq("board_id", auth.board.id);
   if (error) return { ok: false, error: "Could not update that section" };
 
+  const section = (await sectionsOf(auth.board.id)).find(
+    (x) => x.id === sectionId,
+  );
+  await logActivity({
+    boardId: auth.board.id,
+    action: "section.hide",
+    summary:
+      `${hidden ? "Hid" : "Showed again"} the section ${section?.name ?? ""}`.trim(),
+  });
   revalidatePath(`/b/${slug}`, "layout");
   return { ok: true, message: hidden ? "Hidden." : "Shown again." };
 }
@@ -207,6 +241,13 @@ export async function deleteSection(
 
   // Cards cascade from the section, so this is not recoverable. The UI asks
   // for confirmation and shows the count first.
+  const doomed = (await sectionsOf(auth.board.id)).find(
+    (x) => x.id === sectionId,
+  );
+  const { count } = await db
+    .from("cards")
+    .select("id", { count: "exact", head: true })
+    .eq("section_id", sectionId);
   const { error } = await db
     .from("sections")
     .delete()
@@ -214,6 +255,11 @@ export async function deleteSection(
     .eq("board_id", auth.board.id);
   if (error) return { ok: false, error: "Could not delete that section" };
 
+  await logActivity({
+    boardId: auth.board.id,
+    action: "section.delete",
+    summary: `Deleted the section ${doomed?.name ?? ""} and its ${count ?? 0} ${count === 1 ? "card" : "cards"}`,
+  });
   revalidatePath(`/b/${slug}`, "layout");
   return { ok: true, message: "Section deleted." };
 }

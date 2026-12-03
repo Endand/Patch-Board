@@ -24,14 +24,17 @@ export function ContributorManager({
   /** Contributors that come from the organization, managed there. */
   inherited?: Person[];
   inheritedFrom?: { name: string; href: string };
-  add: (prev: ContributorResult | null, formData: FormData) => Promise<ContributorResult>;
+  add: (
+    prev: ContributorResult | null,
+    formData: FormData,
+  ) => Promise<ContributorResult>;
   remove: (userId: string) => Promise<ContributorResult>;
   idPrefix: string;
 }) {
-  const [state, action, pending] = useActionState<ContributorResult | null, FormData>(
-    async (prev, formData) => add(prev, formData),
-    null,
-  );
+  const [state, action, pending] = useActionState<
+    ContributorResult | null,
+    FormData
+  >(async (prev, formData) => add(prev, formData), null);
 
   return (
     <section className="panel p-5">

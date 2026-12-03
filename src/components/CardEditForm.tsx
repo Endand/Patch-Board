@@ -30,14 +30,14 @@ export function CardEditForm({
   const [moveError, setMoveError] = useState<string | null>(null);
   const [moving, startMove] = useTransition();
 
-  const [state, action, pending] = useActionState<ActionResult | null, FormData>(
-    async (prev, formData) => {
-      const result = await updateCard(slug, card.id, prev, formData);
-      if (result.ok) onDone();
-      return result;
-    },
-    null,
-  );
+  const [state, action, pending] = useActionState<
+    ActionResult | null,
+    FormData
+  >(async (prev, formData) => {
+    const result = await updateCard(slug, card.id, prev, formData);
+    if (result.ok) onDone();
+    return result;
+  }, null);
 
   return (
     <form action={action} className="space-y-2">
@@ -100,7 +100,6 @@ export function CardEditForm({
         className="w-full rounded border border-edge bg-background px-3 py-2 text-sm outline-none focus:border-edge-strong"
       />
 
-
       {sections.length > 1 && (
         <label className="flex flex-wrap items-center gap-2 pt-1 text-xs text-muted">
           <span>Section</span>
@@ -154,9 +153,7 @@ export function CardEditForm({
         >
           Cancel
         </button>
-        <span className="text-xs text-muted">
-          Edits are marked on the card
-        </span>
+        <span className="text-xs text-muted">Edits are marked on the card</span>
       </div>
     </form>
   );

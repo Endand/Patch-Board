@@ -18,7 +18,6 @@ import { FromFilter } from "@/components/FromFilter";
 import { StatusTitle } from "@/components/StatusTitle";
 import { TagFilter, filterByTag } from "@/components/TagFilter";
 
-
 type SetUpdate<T> = Set<T> | ((prev: Set<T>) => Set<T>);
 const resolve = <T,>(next: SetUpdate<T>, prev: T[]): T[] => [
   ...(typeof next === "function" ? next(new Set(prev)) : next),
@@ -99,8 +98,7 @@ export function BoardGrid({
   }, [byTag]);
 
   const visible = useMemo(
-    () =>
-      active.size === 0 ? byTag : byTag.filter((c) => active.has(c.type)),
+    () => (active.size === 0 ? byTag : byTag.filter((c) => active.has(c.type))),
     [byTag, active],
   );
 

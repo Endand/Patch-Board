@@ -50,7 +50,11 @@ export function TagFilter({
   if (options.length === 0) return null;
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by tag">
+    <div
+      className="flex flex-wrap items-center gap-1.5"
+      role="group"
+      aria-label="Filter by tag"
+    >
       {options.map((o) => {
         const on = chosen.has(o.id);
         return (

@@ -10,10 +10,7 @@ export function ClaimForm({ slug }: { slug: string }) {
   );
 
   return (
-    <form
-      action={action}
-      className="panel p-5"
-    >
+    <form action={action} className="panel p-5">
       <div className="flex flex-wrap gap-2">
         <input
           name="password"

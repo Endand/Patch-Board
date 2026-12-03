@@ -2,10 +2,26 @@
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/supabase";
-import { isCardType, CARD_STATUSES, type CardStatus } from "@/lib/cards";
+import {
+  isCardType,
+  CARD_STATUSES,
+  STATUS_LABEL,
+  type CardStatus,
+} from "@/lib/cards";
 import { tagsForBoard } from "@/lib/tags";
 import type { BoardRow, FieldMode, Grant } from "@/lib/access";
-import { currentAccount } from "@/lib/auth";
+import { accountsById, currentAccount } from "@/lib/auth";
+import { logActivity, quote } from "@/lib/activity";
+
+/** A card's current title, for writing into the activity history. */
+async function titleOf(cardId: string): Promise<string> {
+  const { data } = await db
+    .from("cards")
+    .select("title")
+    .eq("id", cardId)
+    .maybeSingle<{ title: string }>();
+  return quote(data?.title ?? "a card");
+}
 import {
   canTakeOn,
   canWrite,
@@ -216,6 +232,12 @@ export async function updateCard(
     .eq("board_id", auth.board.id);
   if (error) return { ok: false, error: "Could not save that" };
 
+  await logActivity({
+    boardId: auth.board.id,
+    cardId,
+    action: "card.edit",
+    summary: `Edited the wording of ${quote(title)}`,
+  });
   revalidatePath(`/b/${slug}`, "layout");
   return { ok: true };
 }
@@ -239,10 +261,10 @@ export async function moveCard(
   // card onto a board the admin has no rights over.
   const { data: section } = await db
     .from("sections")
-    .select("id")
+    .select("id, name")
     .eq("id", sectionId)
     .eq("board_id", auth.board.id)
-    .maybeSingle();
+    .maybeSingle<{ id: string; name: string }>();
   if (!section) return { ok: false, error: "Unknown section" };
 
   const { error } = await db
@@ -252,6 +274,12 @@ export async function moveCard(
     .eq("board_id", auth.board.id);
   if (error) return { ok: false, error: "Could not move that card" };
 
+  await logActivity({
+    boardId: auth.board.id,
+    cardId,
+    action: "card.move",
+    summary: `Moved ${await titleOf(cardId)} to ${section.name}`,
+  });
   revalidatePath(`/b/${slug}`, "layout");
   return { ok: true };
 }
@@ -279,11 +307,21 @@ export async function deleteAllCards(
     return { ok: false, error: 'Type "delete all" to confirm' };
   }
 
+  const { count } = await db
+    .from("cards")
+    .select("id", { count: "exact", head: true })
+    .eq("board_id", auth.board.id);
   const { error } = await db
     .from("cards")
     .delete()
     .eq("board_id", auth.board.id);
   if (error) return { ok: false, error: "Could not clear the board" };
+
+  await logActivity({
+    boardId: auth.board.id,
+    action: "card.clear",
+    summary: `Cleared all feedback on the board (${count ?? 0} cards)`,
+  });
 
   revalidatePath(`/b/${slug}`, "layout");
   return { ok: true };
@@ -305,18 +343,28 @@ export async function deleteSectionCards(
 
   const { data: section } = await db
     .from("sections")
-    .select("id")
+    .select("id, name")
     .eq("id", sectionId)
     .eq("board_id", auth.board.id)
-    .maybeSingle();
+    .maybeSingle<{ id: string; name: string }>();
   if (!section) return { ok: false, error: "Unknown section" };
 
+  const { count } = await db
+    .from("cards")
+    .select("id", { count: "exact", head: true })
+    .eq("section_id", sectionId);
   const { error } = await db
     .from("cards")
     .delete()
     .eq("section_id", sectionId)
     .eq("board_id", auth.board.id);
   if (error) return { ok: false, error: "Could not clear that section" };
+
+  await logActivity({
+    boardId: auth.board.id,
+    action: "card.clear",
+    summary: `Cleared all feedback in ${section.name} (${count ?? 0} cards)`,
+  });
 
   revalidatePath(`/b/${slug}`, "layout");
   return { ok: true };
@@ -333,10 +381,10 @@ export async function deleteCard(
   const grant = await grantFor(board);
   const { data: card } = await db
     .from("cards")
-    .select("id, author_key")
+    .select("id, author_key, title")
     .eq("id", cardId)
     .eq("board_id", board.id)
-    .maybeSingle<{ id: string; author_key: string | null }>();
+    .maybeSingle<{ id: string; author_key: string | null; title: string }>();
   if (!card) return { ok: false, error: "Card not found" };
 
   // Owners may remove anything. Otherwise the browser has to present the same
@@ -348,6 +396,14 @@ export async function deleteCard(
   }
 
   await db.from("cards").delete().eq("id", cardId);
+  await logActivity({
+    boardId: board.id,
+    cardId,
+    action: "card.delete",
+    summary: isOwner(grant)
+      ? `Deleted ${quote(card.title)}`
+      : `Deleted their own feedback ${quote(card.title)}`,
+  });
   revalidatePath(`/b/${slug}`, "layout");
   return { ok: true };
 }
@@ -385,6 +441,18 @@ export async function setCardTag(
     .eq("id", cardId)
     .eq("board_id", board.id);
 
+  const tagName = tag
+    ? (await tagsForBoard(board)).find((t) => t.id === tag)?.name
+    : null;
+  await logActivity({
+    boardId: board.id,
+    cardId,
+    action: "card.tag",
+    summary: tagName
+      ? `Tagged ${await titleOf(cardId)} #${tagName}`
+      : `Took the tag off ${await titleOf(cardId)}`,
+  });
+
   revalidatePath(`/b/${slug}`, "layout");
   return { ok: true };
 }
@@ -408,7 +476,57 @@ export async function setCardStatus(
     .eq("id", cardId)
     .eq("board_id", auth.board.id);
 
+  await logActivity({
+    boardId: auth.board.id,
+    cardId,
+    action: "card.status",
+    summary: `Marked ${await titleOf(cardId)} ${STATUS_LABEL[status as CardStatus].toLowerCase()}`,
+  });
   revalidatePath(`/b/${slug}`, "layout");
+  return { ok: true };
+}
+
+/**
+ * Take a card back from whoever has it on their to-do list, for work that
+ * has stalled. Admins only. The card goes back to open so someone else can
+ * pick it up; the people who had it simply no longer see it on their list.
+ */
+export async function releaseCard(
+  slug: string,
+  cardId: string,
+): Promise<ActionResult> {
+  const auth = await authorize(slug, "owner");
+  if (!auth.ok) return auth;
+
+  const { data: card } = await db
+    .from("cards")
+    .select("id, title, status")
+    .eq("id", cardId)
+    .eq("board_id", auth.board.id)
+    .maybeSingle<{ id: string; title: string; status: CardStatus }>();
+  if (!card) return { ok: false, error: "Card not found" };
+
+  const { data: holders } = await db
+    .from("todos")
+    .select("user_id")
+    .eq("card_id", card.id);
+  const ids = (holders ?? []).map((h) => h.user_id as string);
+  if (ids.length === 0) return { ok: false, error: "Nobody has this one" };
+
+  await db.from("todos").delete().eq("card_id", card.id);
+  if (card.status === "acknowledged") {
+    await db.from("cards").update({ status: "open" }).eq("id", card.id);
+  }
+
+  const people = await accountsById(ids);
+  const names = ids.map((id) => people.get(id)?.label ?? "an account");
+  await logActivity({
+    boardId: auth.board.id,
+    cardId,
+    action: "card.release",
+    summary: `Took ${quote(card.title)} back from ${names.join(", ")} and reopened it`,
+  });
+  revalidatePath("/", "layout");
   return { ok: true };
 }
 

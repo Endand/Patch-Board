@@ -93,3 +93,20 @@ export async function orgBoardIds(orgId: string): Promise<string[]> {
   const { data } = await db.from("boards").select("id").eq("org_id", orgId);
   return (data ?? []).map((b) => b.id as string);
 }
+
+/**
+ * Re-check everyone holding work on these boards, after something changed
+ * who can reach them (a board leaving an organization, or the organization
+ * being deleted). Anyone who lost access gets their unfinished work handed
+ * back, exactly as if they had been removed.
+ */
+export async function releaseBoardsForAll(boardIds: string[]) {
+  if (boardIds.length === 0) return;
+  const { data } = await db
+    .from("todos")
+    .select("user_id")
+    .eq("kind", "card")
+    .in("board_id", boardIds);
+  const people = new Set((data ?? []).map((r) => r.user_id as string));
+  for (const userId of people) await releaseTodos(userId, boardIds);
+}

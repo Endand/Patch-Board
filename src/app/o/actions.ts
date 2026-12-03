@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/supabase";
 import { hashSecret } from "@/lib/hash";
-import { orgBoardIds, releaseTodos } from "@/lib/release";
-import { currentAccount, findAccount } from "@/lib/auth";
+import { orgBoardIds, releaseBoardsForAll, releaseTodos } from "@/lib/release";
+import { logActivity } from "@/lib/activity";
+import { accountsById, currentAccount, findAccount } from "@/lib/auth";
 import { visibleTemplates } from "@/lib/template-data";
 import {
   administersOrg,
@@ -16,8 +17,7 @@ import {
 } from "@/lib/access";
 
 export type OrgResult =
-  | { ok: true; message?: string }
-  | { ok: false; error: string };
+  { ok: true; message?: string } | { ok: false; error: string };
 
 const slugify = (value: string) =>
   value
@@ -48,7 +48,8 @@ export async function createOrg(
   formData: FormData,
 ): Promise<OrgResult> {
   const account = await currentAccount();
-  if (!account) return { ok: false, error: "Sign in to create an organization" };
+  if (!account)
+    return { ok: false, error: "Sign in to create an organization" };
 
   const name = String(formData.get("name") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim();
@@ -98,6 +99,14 @@ export async function updateOrg(
     .eq("id", auth.org.id);
   if (error) return { ok: false, error: "Could not save that" };
 
+  await logActivity({
+    orgId: auth.org.id,
+    action: "org.details",
+    summary:
+      name !== auth.org.name
+        ? `Renamed the organization from "${auth.org.name}" to "${name}"`
+        : "Changed the organization's description",
+  });
   revalidatePath(`/o/${slug}`, "layout");
   return { ok: true, message: "Details updated." };
 }
@@ -129,11 +138,20 @@ export async function updateOrgPassword(
     .eq("id", auth.org.id);
   if (error) return { ok: false, error: "Could not save that" };
 
+  await logActivity({
+    orgId: auth.org.id,
+    action: "org.password",
+    summary: password
+      ? auth.org.access_hash
+        ? "Changed the shared password"
+        : "Set a shared password"
+      : "Removed the shared password",
+  });
   revalidatePath(`/o/${slug}`, "layout");
   return {
     ok: true,
     message: password
-      ? "Password set. It opens every board in this organization."
+      ? "Password set. It opens every board in this organization. Anyone who unlocked with an old one has to enter the new one."
       : "Password removed. Boards now answer only to their own rules.",
   };
 }
@@ -171,6 +189,11 @@ export async function addOrgAdmin(
     );
   if (error) return { ok: false, error: "Could not add that admin" };
 
+  await logActivity({
+    orgId: auth.org.id,
+    action: "org.admin.add",
+    summary: `Added ${invitee.label} as an admin`,
+  });
   revalidatePath(`/o/${slug}`, "layout");
   return {
     ok: true,
@@ -194,8 +217,76 @@ export async function removeOrgAdmin(
 
   // Their unfinished feedback goes back to open for someone else to pick up.
   await releaseTodos(userId, await orgBoardIds(auth.org.id));
+  await logActivity({
+    orgId: auth.org.id,
+    action: "org.admin.remove",
+    summary: `Removed ${await nameOf(userId)} as an admin`,
+  });
   revalidatePath("/", "layout");
   return { ok: true, message: "Admin removed." };
+}
+
+const nameOf = async (userId: string) =>
+  (await accountsById([userId])).get(userId)?.label ?? "an account";
+
+/**
+ * Hand the organization to another of its admins. Only the owner can, and
+ * they stay on as an admin, so nobody is locked out by accident.
+ */
+export async function transferOrg(
+  slug: string,
+  userId: string,
+): Promise<OrgResult> {
+  const auth = await requireAdmin(slug);
+  if (!auth.ok) return auth;
+
+  const me = await currentAccount();
+  if (!me || auth.org.owner_user_id !== me.id) {
+    return {
+      ok: false,
+      error: "Only the owner can hand the organization over",
+    };
+  }
+  const { data: isAdmin } = await db
+    .from("org_admins")
+    .select("user_id")
+    .eq("org_id", auth.org.id)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (!isAdmin) {
+    return { ok: false, error: "Make them an admin first, then hand it over" };
+  }
+
+  const { error } = await db
+    .from("organizations")
+    .update({ owner_user_id: userId })
+    .eq("id", auth.org.id)
+    .eq("owner_user_id", me.id);
+  if (error) return { ok: false, error: "Could not hand it over" };
+
+  await db
+    .from("org_admins")
+    .delete()
+    .eq("org_id", auth.org.id)
+    .eq("user_id", userId);
+  await db
+    .from("org_admins")
+    .upsert(
+      { org_id: auth.org.id, user_id: me.id, added_by: userId },
+      { onConflict: "org_id,user_id" },
+    );
+
+  const label = await nameOf(userId);
+  await logActivity({
+    orgId: auth.org.id,
+    action: "org.owner",
+    summary: `Handed ownership to ${label}`,
+  });
+  revalidatePath("/", "layout");
+  return {
+    ok: true,
+    message: `${label} now owns this organization. You are still an admin.`,
+  };
 }
 
 /** Move a board in or out. Requires admin on the organization either way. */
@@ -216,6 +307,23 @@ export async function setBoardOrg(
     .eq(join ? "id" : "org_id", join ? boardId : auth.org.id);
   if (error) return { ok: false, error: "Could not move that board" };
 
+  // Leaving takes the organization's admins and contributors with it. Their
+  // unfinished work on this board goes back to open.
+  if (!join) await releaseBoardsForAll([boardId]);
+
+  const { data: board } = await db
+    .from("boards")
+    .select("name")
+    .eq("id", boardId)
+    .maybeSingle<{ name: string }>();
+  await logActivity({
+    orgId: auth.org.id,
+    boardId,
+    action: join ? "org.board.add" : "org.board.remove",
+    summary: join
+      ? `Added the board "${board?.name ?? "?"}" to ${auth.org.name}`
+      : `Took the board "${board?.name ?? "?"}" out of ${auth.org.name}`,
+  });
   revalidatePath("/", "layout");
   return { ok: true, message: join ? "Board added." : "Board removed." };
 }
@@ -261,13 +369,23 @@ export async function deleteOrg(
   }
 
   // Boards survive: org_id is set null rather than cascading, so they simply
-  // go back to standing alone.
+  // go back to standing alone. Whoever only reached them through the
+  // organization loses access, so their unfinished work is handed back.
+  const boardIds = await orgBoardIds(auth.org.id);
   const { error } = await db
     .from("organizations")
     .delete()
     .eq("id", auth.org.id);
   if (error) return { ok: false, error: "Could not delete that organization" };
 
+  await releaseBoardsForAll(boardIds);
+  for (const boardId of boardIds) {
+    await logActivity({
+      boardId,
+      action: "org.delete",
+      summary: `Deleted the organization "${auth.org.name}", so this board now stands on its own`,
+    });
+  }
   revalidatePath("/", "layout");
   redirect("/");
 }

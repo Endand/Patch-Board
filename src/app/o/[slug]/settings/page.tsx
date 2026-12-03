@@ -14,6 +14,8 @@ import { loadTemplate, visibleTemplates } from "@/lib/template-data";
 import { ContributorTable } from "@/components/ContributorTable";
 import { cardFactsFor } from "@/lib/contributor-data";
 import { rankContributors } from "@/lib/contributors";
+import { ActivityList } from "@/components/ActivityList";
+import { loadActivity, renderedAt } from "@/lib/activity";
 import {
   SettingsTabs,
   pickTab,
@@ -150,6 +152,11 @@ export default async function OrgSettingsPage({
       hint: "Who has posted the most across every board here.",
     },
     {
+      id: "activity",
+      label: "Activity",
+      hint: "Who changed what, here and on every board in the organization.",
+    },
+    {
       id: "advanced",
       label: "Advanced",
       hint: "Permanent actions.",
@@ -237,6 +244,17 @@ export default async function OrgSettingsPage({
             idPrefix="pb-org-rank"
           />
         </section>
+      )}
+
+      {tab === "activity" && (
+        <ActivityList
+          entries={await loadActivity({
+            orgId: org.id,
+            boardIds: boardsInOrg.map((b) => b.id),
+          })}
+          now={renderedAt()}
+          showBoard
+        />
       )}
 
       {tab === "advanced" && orgSettings("advanced")}

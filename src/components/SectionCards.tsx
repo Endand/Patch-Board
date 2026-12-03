@@ -21,7 +21,6 @@ import { contributorKey, rankContributors } from "@/lib/contributors";
 /** Statuses that mean "already dealt with", offered as quick hide toggles. */
 const RESOLVED: CardStatus[] = ["acknowledged", "fixed", "wontfix"];
 
-
 type SetUpdate<T> = Set<T> | ((prev: Set<T>) => Set<T>);
 const resolve = <T,>(next: SetUpdate<T>, prev: T[]): T[] => [
   ...(typeof next === "function" ? next(new Set(prev)) : next),
@@ -34,6 +33,7 @@ export function SectionCards({
   canVote,
   isOwner,
   canTag = false,
+  takers = {},
   tags = [],
   todoIds = null,
   viewKey,
@@ -44,6 +44,8 @@ export function SectionCards({
   canVote: boolean;
   isOwner: boolean;
   canTag?: boolean;
+  /** Who has each card on their to-do list, by card id. */
+  takers?: Record<string, { label: string; days: number; you: boolean }[]>;
   tags?: BoardTag[];
   /** Cards on the viewer's to-do list; null when they cannot keep one here. */
   todoIds?: string[] | null;
@@ -252,6 +254,7 @@ export function SectionCards({
               canVote={canVote}
               isOwner={isOwner}
               canTag={canTag}
+              takers={takers[card.id]}
             />
           ))}
         </div>

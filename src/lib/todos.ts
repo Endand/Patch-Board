@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/supabase";
+import { accountsById } from "@/lib/auth";
 import type { CardStatus, CardType } from "@/lib/cards";
 
 type Row = {
@@ -167,4 +168,42 @@ export async function todoEligible(userId: string): Promise<boolean> {
     any("todos", "user_id"),
   ]);
   return checks.some(Boolean);
+}
+
+/** Someone who has a card on their to-do list, and for how long. */
+export type Taker = { label: string; days: number; you: boolean };
+
+/**
+ * Who has taken each card on a board, so admins and contributors can see who
+ * is on what and spot work that has gone quiet.
+ */
+export async function takersFor(
+  boardId: string,
+  viewerId: string | null,
+): Promise<Record<string, Taker[]>> {
+  const { data } = await db
+    .from("todos")
+    .select("card_id, user_id, created_at")
+    .eq("board_id", boardId)
+    .eq("kind", "card")
+    .not("card_id", "is", null)
+    .order("created_at");
+  const rows = (data ?? []) as {
+    card_id: string;
+    user_id: string;
+    created_at: string;
+  }[];
+  if (rows.length === 0) return {};
+
+  const people = await accountsById([...new Set(rows.map((r) => r.user_id))]);
+  const now = Date.now();
+  const out: Record<string, Taker[]> = {};
+  for (const r of rows) {
+    (out[r.card_id] ??= []).push({
+      label: people.get(r.user_id)?.label ?? "an account",
+      days: Math.floor((now - new Date(r.created_at).getTime()) / 86_400_000),
+      you: r.user_id === viewerId,
+    });
+  }
+  return out;
 }

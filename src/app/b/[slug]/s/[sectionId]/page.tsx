@@ -13,7 +13,7 @@ import type { Card, Section } from "@/lib/cards";
 import { CardComposer } from "@/components/CardComposer";
 import { SectionCards } from "@/components/SectionCards";
 import { currentAccount } from "@/lib/auth";
-import { todoCardIds } from "@/lib/todos";
+import { takersFor, todoCardIds } from "@/lib/todos";
 import { tagsForBoard } from "@/lib/tags";
 import { PasswordGate } from "@/components/PasswordGate";
 import { ClearSection } from "@/components/ClearSection";
@@ -150,6 +150,11 @@ export default async function SectionPage({
           canVote={writable}
           isOwner={isOwner(grant)}
           canTag={isOwner(grant) || canTake}
+          takers={
+            isOwner(grant) || canTake
+              ? await takersFor(board.id, account?.id ?? null)
+              : {}
+          }
           todoIds={todoIds}
         />
       )}

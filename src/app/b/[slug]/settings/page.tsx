@@ -17,7 +17,7 @@ import {
   setSectionHidden,
 } from "./sections";
 import { ClearFeedback } from "./ClearFeedback";
-import { todoCardIds } from "@/lib/todos";
+import { takersFor, todoCardIds } from "@/lib/todos";
 import { TagManager } from "@/components/TagManager";
 import { addTag } from "@/app/tags/actions";
 import { tagsForBoard } from "@/lib/tags";
@@ -25,6 +25,8 @@ import { ContributorTable } from "@/components/ContributorTable";
 import { cardFactsFor } from "@/lib/contributor-data";
 import { rankContributors } from "@/lib/contributors";
 import { SettingsTabs, type SettingsTab } from "@/components/SettingsTabs";
+import { ActivityList } from "@/components/ActivityList";
+import { loadActivity, renderedAt } from "@/lib/activity";
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +50,11 @@ const TABS = [
     id: "feedback",
     label: "Feedback",
     hint: "Every card on the board, and who has posted the most.",
+  },
+  {
+    id: "activity",
+    label: "Activity",
+    hint: "Who changed what on this board, newest first.",
   },
   {
     id: "advanced",
@@ -354,6 +361,7 @@ export default async function SettingsPage({
               sectionNames={Object.fromEntries(sectionNames)}
               tags={boardTags}
               todoIds={me ? await todoCardIds(me.id, board.id) : null}
+              takers={await takersFor(board.id, me?.id ?? null)}
             />
           </section>
           <section className="panel p-5">
@@ -370,6 +378,13 @@ export default async function SettingsPage({
             />
           </section>
         </div>
+      )}
+
+      {tab === "activity" && (
+        <ActivityList
+          entries={await loadActivity({ boardId: board.id })}
+          now={renderedAt()}
+        />
       )}
 
       {tab === "advanced" && boardSettings("advanced")}

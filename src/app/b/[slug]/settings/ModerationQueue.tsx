@@ -13,6 +13,7 @@ import {
 } from "@/lib/cards";
 import { CardEditForm } from "@/components/CardEditForm";
 import { TodoButton } from "@/components/TodoButton";
+import { TakenBy } from "@/components/TakenBy";
 import { TagChip } from "@/components/TagChip";
 
 export function ModerationQueue({
@@ -22,6 +23,7 @@ export function ModerationQueue({
   sectionNames,
   tags = [],
   todoIds = null,
+  takers = {},
 }: {
   slug: string;
   cards: Card[];
@@ -29,6 +31,7 @@ export function ModerationQueue({
   sectionNames: Record<string, string>;
   tags?: BoardTag[];
   todoIds?: string[] | null;
+  takers?: Record<string, { label: string; days: number; you: boolean }[]>;
 }) {
   if (cards.length === 0) {
     return <p className="text-sm text-muted">Nothing posted yet.</p>;
@@ -44,6 +47,7 @@ export function ModerationQueue({
           sections={sections}
           tags={tags}
           inTodo={todoIds ? todoIds.includes(card.id) : null}
+          takers={takers[card.id] ?? []}
           sectionName={sectionNames[card.section_id] ?? "Unknown section"}
         />
       ))}
@@ -58,6 +62,7 @@ function Row({
   tags,
   inTodo,
   sectionName,
+  takers,
 }: {
   card: Card;
   slug: string;
@@ -66,6 +71,7 @@ function Row({
   /** Null when the viewer has no to-do list. */
   inTodo: boolean | null;
   sectionName: string;
+  takers: { label: string; days: number; you: boolean }[];
 }) {
   const tag = card.tag_id ? tags.find((t) => t.id === card.tag_id) : undefined;
   const meta = CARD_TYPE_META[card.type];
@@ -120,6 +126,15 @@ function Row({
 
       <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted">
         <span>{card.author_name || "Anonymous"}</span>
+        {!editing && (
+          <TakenBy
+            slug={slug}
+            cardId={card.id}
+            status={card.status}
+            takers={takers}
+            canRelease
+          />
+        )}
 
         {inTodo !== null && !editing && (
           <span className="ml-auto">

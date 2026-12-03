@@ -12,7 +12,17 @@ import {
   loadBoard,
   lockBoard,
 } from "@/lib/access";
-import { currentAccount, findAccount } from "@/lib/auth";
+import { accountsById, currentAccount, findAccount } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
+
+const nameOf = async (userId: string) =>
+  (await accountsById([userId])).get(userId)?.label ?? "an account";
+
+const VISIBILITY_LABEL: Record<string, string> = {
+  public: "public",
+  protected: "read only public",
+  private: "private",
+};
 
 export type SettingsResult =
   | { ok: true; message: string; ownerSecret?: string }
@@ -66,9 +76,27 @@ export async function updateAccess(
   if (password) update.access_hash = await hashSecret(password);
   else if (clear) update.access_hash = null;
 
-  const { error } = await db.from("boards").update(update).eq("id", auth.board.id);
+  const { error } = await db
+    .from("boards")
+    .update(update)
+    .eq("id", auth.board.id);
   if (error) return { ok: false, error: "Could not save that" };
 
+  const changes = [
+    visibility !== auth.board.visibility &&
+      `made the board ${VISIBILITY_LABEL[visibility]}`,
+    password &&
+      (auth.board.access_hash ? "changed the password" : "set a password"),
+    !password && clear && auth.board.access_hash && "removed the password",
+  ].filter(Boolean) as string[];
+  if (changes.length) {
+    const text = changes.join(" and ");
+    await logActivity({
+      boardId: auth.board.id,
+      action: "board.access",
+      summary: text[0].toUpperCase() + text.slice(1),
+    });
+  }
   revalidatePath(`/b/${slug}`, "layout");
   return {
     ok: true,
@@ -96,6 +124,14 @@ export async function updateDetails(
     .eq("id", auth.board.id);
   if (error) return { ok: false, error: "Could not save that" };
 
+  await logActivity({
+    boardId: auth.board.id,
+    action: "board.details",
+    summary:
+      name !== auth.board.name
+        ? `Renamed the board from "${auth.board.name}" to "${name}"`
+        : "Changed the board's subtitle",
+  });
   revalidatePath(`/b/${slug}`, "layout");
   return { ok: true, message: "Board details updated." };
 }
@@ -104,9 +140,7 @@ export async function updateDetails(
  * Issue a new owner secret. The old one stops working immediately, which is
  * the way to recover a board whose secret leaked.
  */
-export async function rotateOwnerSecret(
-  slug: string,
-): Promise<SettingsResult> {
+export async function rotateOwnerSecret(slug: string): Promise<SettingsResult> {
   const auth = await requireOwner(slug);
   if (!auth.ok) return auth;
 
@@ -117,6 +151,11 @@ export async function rotateOwnerSecret(
     .eq("id", auth.board.id);
   if (error) return { ok: false, error: "Could not rotate the secret" };
 
+  await logActivity({
+    boardId: auth.board.id,
+    action: "board.secret",
+    summary: "Issued a new owner secret",
+  });
   revalidatePath(`/b/${slug}`, "layout");
   return {
     ok: true,
@@ -169,6 +208,11 @@ export async function updateFields(
     .eq("id", auth.board.id);
   if (error) return { ok: false, error: "Could not save that" };
 
+  await logActivity({
+    boardId: auth.board.id,
+    action: "board.fields",
+    summary: `Set card fields: name ${author}, details ${body}, link ${media}`,
+  });
   revalidatePath(`/b/${slug}`, "layout");
   return { ok: true, message: "Card fields updated." };
 }
@@ -216,6 +260,11 @@ export async function addAdmin(
     );
   if (error) return { ok: false, error: "Could not add that admin" };
 
+  await logActivity({
+    boardId: auth.board.id,
+    action: "board.admin.add",
+    summary: `Added ${invitee.label} as an admin`,
+  });
   revalidatePath(`/b/${slug}`, "layout");
   return {
     ok: true,
@@ -241,8 +290,71 @@ export async function removeAdmin(
 
   // Their unfinished feedback goes back to open for someone else to pick up.
   await releaseTodos(userId, [auth.board.id], { fromBoard: true });
+  await logActivity({
+    boardId: auth.board.id,
+    action: "board.admin.remove",
+    summary: `Removed ${await nameOf(userId)} as an admin`,
+  });
   revalidatePath("/", "layout");
   return { ok: true, message: "Admin removed." };
+}
+
+/**
+ * Hand the board to another of its admins. Only the owner can, and they stay
+ * on as an admin. The new owner has to be on this board's own admin list, not
+ * just reach it through the organization, so the choice is deliberate.
+ */
+export async function transferBoard(
+  slug: string,
+  userId: string,
+): Promise<SettingsResult> {
+  const auth = await requireOwner(slug);
+  if (!auth.ok) return auth;
+
+  const me = await currentAccount();
+  if (!me || auth.board.owner_user_id !== me.id) {
+    return { ok: false, error: "Only the owner can hand the board over" };
+  }
+  const { data: isAdmin } = await db
+    .from("board_admins")
+    .select("user_id")
+    .eq("board_id", auth.board.id)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (!isAdmin) {
+    return { ok: false, error: "Make them an admin of this board first" };
+  }
+
+  const { error } = await db
+    .from("boards")
+    .update({ owner_user_id: userId })
+    .eq("id", auth.board.id)
+    .eq("owner_user_id", me.id);
+  if (error) return { ok: false, error: "Could not hand it over" };
+
+  await db
+    .from("board_admins")
+    .delete()
+    .eq("board_id", auth.board.id)
+    .eq("user_id", userId);
+  await db
+    .from("board_admins")
+    .upsert(
+      { board_id: auth.board.id, user_id: me.id, added_by: userId },
+      { onConflict: "board_id,user_id" },
+    );
+
+  const label = await nameOf(userId);
+  await logActivity({
+    boardId: auth.board.id,
+    action: "board.owner",
+    summary: `Handed ownership to ${label}`,
+  });
+  revalidatePath("/", "layout");
+  return {
+    ok: true,
+    message: `${label} now owns this board. You are still an admin.`,
+  };
 }
 
 /**

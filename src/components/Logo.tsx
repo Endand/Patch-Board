@@ -22,7 +22,14 @@ export function Logo({ size = 26 }: { size?: number }) {
         stroke="var(--accent)"
         strokeOpacity="0.35"
       />
-      <rect x="5.5" y="6" width="13" height="3.4" rx="1.2" fill="var(--praise)" />
+      <rect
+        x="5.5"
+        y="6"
+        width="13"
+        height="3.4"
+        rx="1.2"
+        fill="var(--praise)"
+      />
       <rect
         x="5.5"
         y="10.3"
@@ -31,7 +38,14 @@ export function Logo({ size = 26 }: { size?: number }) {
         rx="1.2"
         fill="var(--balance)"
       />
-      <rect x="5.5" y="14.6" width="13" height="3.4" rx="1.2" fill="var(--bug)" />
+      <rect
+        x="5.5"
+        y="14.6"
+        width="13"
+        height="3.4"
+        rx="1.2"
+        fill="var(--bug)"
+      />
     </svg>
   );
 }

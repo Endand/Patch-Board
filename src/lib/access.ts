@@ -40,13 +40,20 @@ function secret(): string {
 
 /**
  * Grants live in a signed cookie rather than a session table, so there is
- * nothing to expire or clean up. The signature covers the scope, its id and
- * the grant level, so a cookie cannot be moved between boards, moved from an
- * organization to a board, or upgraded.
+ * nothing to expire or clean up. The signature covers the scope, its id, the
+ * grant level and the stored hash of the password that earned it, so a
+ * cookie cannot be moved between boards, moved from an organization to a
+ * board, or upgraded, and changing the password (which changes its salted
+ * hash) signs out everyone who unlocked with the old one.
  */
-function sign(scope: string, id: string, grant: Grant): string {
+function sign(
+  scope: string,
+  id: string,
+  grant: Grant,
+  key: string | null,
+): string {
   const mac = createHmac("sha256", secret())
-    .update(`${scope}.${id}.${grant}`)
+    .update(`${scope}.${id}.${grant}.${key ?? ""}`)
     .digest("hex");
   return `${grant}.${mac}`;
 }
@@ -55,14 +62,20 @@ function readCookieGrant(
   scope: string,
   id: string,
   raw: string | undefined,
+  /** The password hash a grant at this level must have been earned with. */
+  keyFor: (grant: Grant) => string | null,
 ): Grant {
   if (!raw) return "none";
   const [grant, mac] = raw.split(".");
   if (!grant || !mac) return "none";
   if (!(grant in RANK)) return "none";
 
+  const key = keyFor(grant as Grant);
+  // A password that has since been removed cannot vouch for anything.
+  if (!key) return "none";
+
   const expected = createHmac("sha256", secret())
-    .update(`${scope}.${id}.${grant}`)
+    .update(`${scope}.${id}.${grant}.${key}`)
     .digest("hex");
   const a = Buffer.from(mac, "hex");
   const b = Buffer.from(expected, "hex");
@@ -116,19 +129,25 @@ export async function grantFor(board: BoardRow): Promise<Grant> {
     "b",
     board.id,
     jar.get(cookieName("b", board.id))?.value,
+    (g) => (g === "owner" ? board.owner_hash : board.access_hash),
   );
   // An owner cookie on a board that now belongs to an account is stale: the
   // account is the only thing that confers ownership from here on.
   const fromBoard: Grant =
     boardCookie === "owner" && board.owner_user_id ? "write" : boardCookie;
 
-  const fromOrg: Grant = board.org_id
-    ? readCookieGrant(
-        "o",
-        board.org_id,
-        jar.get(cookieName("o", board.org_id))?.value,
-      )
-    : "none";
+  const orgCookie = board.org_id
+    ? jar.get(cookieName("o", board.org_id))?.value
+    : undefined;
+  const fromOrg: Grant =
+    board.org_id && orgCookie
+      ? readCookieGrant(
+          "o",
+          board.org_id,
+          orgCookie,
+          await orgPasswordHash(board.org_id),
+        )
+      : "none";
 
   const base: Grant =
     board.visibility === "public"
@@ -185,7 +204,9 @@ export async function canTakeOn(
   board: BoardRow,
   userId: string,
 ): Promise<boolean> {
-  return (await administers(board, userId)) || (await contributes(board, userId));
+  return (
+    (await administers(board, userId)) || (await contributes(board, userId))
+  );
 }
 
 /**
@@ -260,24 +281,38 @@ export async function grantForOrg(org: OrgRow): Promise<Grant> {
     "o",
     org.id,
     jar.get(cookieName("o", org.id))?.value,
+    () => org.access_hash,
   );
 }
 
+/** The organization's current password hash, checked only when a cookie
+ * claims to have been unlocked with it. */
+async function orgPasswordHash(orgId: string) {
+  const { data } = await db
+    .from("organizations")
+    .select("access_hash")
+    .eq("id", orgId)
+    .maybeSingle<{ access_hash: string | null }>();
+  const hash = data?.access_hash ?? null;
+  return () => hash;
+}
+
 /** Check a password against an organization and remember it if it matches. */
-export async function unlockOrg(
-  org: OrgRow,
-  password: string,
-): Promise<Grant> {
+export async function unlockOrg(org: OrgRow, password: string): Promise<Grant> {
   if (!(await verifySecret(password, org.access_hash))) return "none";
 
   const jar = await cookies();
-  jar.set(cookieName("o", org.id), sign("o", org.id, "write"), {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 30,
-  });
+  jar.set(
+    cookieName("o", org.id),
+    sign("o", org.id, "write", org.access_hash),
+    {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 30,
+    },
+  );
   return "write";
 }
 
@@ -310,13 +345,22 @@ export async function unlockBoard(
   }
 
   const jar = await cookies();
-  jar.set(cookieName("b", board.id), sign("b", board.id, grant), {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 30,
-  });
+  jar.set(
+    cookieName("b", board.id),
+    sign(
+      "b",
+      board.id,
+      grant,
+      grant === "owner" ? board.owner_hash : board.access_hash,
+    ),
+    {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 30,
+    },
+  );
 
   return grant;
 }

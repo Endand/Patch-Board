@@ -4,8 +4,10 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/supabase";
 import { currentAccount } from "@/lib/auth";
 import { canTakeOn, loadBoard, type BoardRow } from "@/lib/access";
+import { logActivity, quote } from "@/lib/activity";
 
-export type TodoResult = { ok: true; message?: string } | { ok: false; error: string };
+export type TodoResult =
+  { ok: true; message?: string } | { ok: false; error: string };
 
 /**
  * The status side of the to-do list, open to a board's admins and its
@@ -48,7 +50,7 @@ function refresh(boardSlug?: string) {
 async function ownEntry(todoId: string, userId: string) {
   const { data } = await db
     .from("todos")
-    .select("id, kind, card_id, board_id, done")
+    .select("id, kind, card_id, board_id, done, title")
     .eq("id", todoId)
     .eq("user_id", userId)
     .maybeSingle<{
@@ -57,6 +59,7 @@ async function ownEntry(todoId: string, userId: string) {
       card_id: string | null;
       board_id: string | null;
       done: boolean;
+      title: string;
     }>();
   return data;
 }
@@ -72,7 +75,8 @@ export async function addCardToTodo(
   if (!board || !(await canTakeOn(board, account.id))) {
     return {
       ok: false,
-      error: "Only this board's admins and contributors can take on its feedback",
+      error:
+        "Only this board's admins and contributors can take on its feedback",
     };
   }
 
@@ -96,6 +100,12 @@ export async function addCardToTodo(
 
   if (card.status !== "acknowledged") await setStatus(card.id, "acknowledged");
 
+  await logActivity({
+    boardId: board.id,
+    cardId: card.id,
+    action: "todo.take",
+    summary: `Took on ${quote(card.title)}`,
+  });
   refresh(slug);
   return { ok: true, message: "Added to your to-do list." };
 }
@@ -109,7 +119,8 @@ export async function addCustomTodo(
 
   const title = String(formData.get("title") ?? "").trim();
   if (!title) return { ok: false, error: "Write what needs doing" };
-  if (title.length > 300) return { ok: false, error: "Keep it under 300 characters" };
+  if (title.length > 300)
+    return { ok: false, error: "Keep it under 300 characters" };
 
   const { error } = await db
     .from("todos")
@@ -120,7 +131,10 @@ export async function addCustomTodo(
   return { ok: true };
 }
 
-export async function setTodoDone(todoId: string, done: boolean): Promise<TodoResult> {
+export async function setTodoDone(
+  todoId: string,
+  done: boolean,
+): Promise<TodoResult> {
   const account = await currentAccount();
   if (!account) return { ok: false, error: "Sign in first" };
 
@@ -150,6 +164,19 @@ export async function setTodoDone(todoId: string, done: boolean): Promise<TodoRe
   }
 
   await setStatus(entry.card_id, done ? "fixed" : "acknowledged");
+  const { data: card } = await db
+    .from("cards")
+    .select("title")
+    .eq("id", entry.card_id)
+    .maybeSingle<{ title: string }>();
+  await logActivity({
+    boardId: board.id,
+    cardId: entry.card_id,
+    action: done ? "todo.done" : "todo.undone",
+    summary: done
+      ? `Finished ${quote(card?.title ?? "a card")} from their to-do list, marking it fixed`
+      : `Unticked ${quote(card?.title ?? "a card")}, putting it back to acknowledged`,
+  });
   refresh(board.slug);
   return { ok: true };
 }
@@ -181,6 +208,16 @@ export async function removeTodo(todoId: string): Promise<TodoResult> {
       .eq("card_id", entry.card_id);
     if (board && card?.status === "acknowledged" && !count) {
       await setStatus(entry.card_id, "open");
+    }
+    if (board && card?.status === "acknowledged") {
+      await logActivity({
+        boardId: board.id,
+        cardId: entry.card_id,
+        action: "todo.drop",
+        summary: count
+          ? `Dropped ${quote(entry.title)} from their to-do list`
+          : `Handed back ${quote(entry.title)}, reopening it`,
+      });
     }
   }
 

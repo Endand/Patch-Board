@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/supabase";
 import { orgBoardIds, releaseTodos } from "@/lib/release";
-import { currentAccount, findAccount } from "@/lib/auth";
+import { accountsById, currentAccount, findAccount } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
 import {
   administers,
   administersOrg,
@@ -94,6 +95,11 @@ export async function addContributor(
   if (error)
     return { ok: false, error: `${person.label} is already a contributor` };
 
+  await logActivity({
+    [scope === "org" ? "orgId" : "boardId"]: ownerId,
+    action: `${scope}.contributor.add`,
+    summary: `Added ${person.label} as a contributor`,
+  });
   revalidatePath("/", "layout");
   return {
     ok: true,
@@ -120,6 +126,13 @@ export async function removeContributor(
     .eq("user_id", userId);
 
   // Their unfinished feedback goes back to open for someone else to pick up.
+  const label =
+    (await accountsById([userId])).get(userId)?.label ?? "an account";
+  await logActivity({
+    [scope === "org" ? "orgId" : "boardId"]: ownerId,
+    action: `${scope}.contributor.remove`,
+    summary: `Removed ${label} as a contributor`,
+  });
   if (scope === "org") await releaseTodos(userId, await orgBoardIds(ownerId));
   else await releaseTodos(userId, [ownerId], { fromBoard: true });
   revalidatePath("/", "layout");
