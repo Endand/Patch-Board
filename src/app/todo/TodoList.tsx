@@ -1,7 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useRef, useState, useTransition } from "react";
+import {
+  createContext,
+  useActionState,
+  useContext,
+  useOptimistic,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { CARD_TYPE_META, STATUS_LABEL } from "@/lib/cards";
 import type { TodoEntry } from "@/lib/todos";
 import {
@@ -26,6 +34,38 @@ type OrgGroup = {
 };
 
 const left = (entries: TodoEntry[]) => entries.filter((e) => !e.done).length;
+
+type ListChange = { id: string; done: boolean } | { id: string; remove: true };
+
+/**
+ * Ticking or removing an entry shows at once, counts included. If the server
+ * refuses, the list goes back to what it last said and the reason is shown
+ * above it.
+ */
+const ListActions = createContext<{
+  apply: (change: ListChange) => void;
+  fail: (error: string) => void;
+}>({ apply: () => {}, fail: () => {} });
+
+function applyChange(list: TodoEntry[], change: ListChange): TodoEntry[] {
+  if ("remove" in change) return list.filter((e) => e.id !== change.id);
+  return list.map((e) =>
+    e.id !== change.id
+      ? e
+      : {
+          ...e,
+          done: change.done,
+          // Ticking feedback off marks it fixed, unticking puts it back, as
+          // the server does.
+          status:
+            e.kind === "card" && e.card
+              ? change.done
+                ? "fixed"
+                : "acknowledged"
+              : e.status,
+        },
+  );
+}
 
 /**
  * Feedback grouped the way the work is: by organization, then by board, each
@@ -74,7 +114,9 @@ function groupFeedback(entries: TodoEntry[]): OrgGroup[] {
   );
 }
 
-export function TodoList({ entries }: { entries: TodoEntry[] }) {
+export function TodoList({ entries: saved }: { entries: TodoEntry[] }) {
+  const [entries, apply] = useOptimistic(saved, applyChange);
+  const [failure, setFailure] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const [state, action, pending] = useActionState<TodoResult | null, FormData>(
     async (prev, formData) => {
@@ -90,78 +132,88 @@ export function TodoList({ entries }: { entries: TodoEntry[] }) {
   const anyOrg = orgs.some((o) => o.name !== null);
 
   return (
-    <div className="space-y-10">
-      <section>
-        <GroupHeading
-          title="Personal"
-          count={personal.length ? left(personal) : null}
-        />
-        <div className="panel overflow-hidden">
-          <form
-            ref={formRef}
-            action={action}
-            className="flex flex-wrap gap-2 border-b border-edge p-3"
+    <ListActions.Provider value={{ apply, fail: setFailure }}>
+      <div className="space-y-10">
+        {failure && (
+          <p
+            className="rounded border border-rose-500/40 px-4 py-2 text-sm text-rose-500"
+            role="alert"
           >
-            <label className="sr-only" htmlFor="pb-todo-new">
-              Add something to do
-            </label>
-            <input
-              id="pb-todo-new"
-              name="title"
-              required
-              maxLength={300}
-              autoComplete="off"
-              placeholder="Add something of your own, e.g. Record new jab footage"
-              className="min-w-0 flex-1 rounded border border-edge bg-background px-3 py-2 text-sm outline-none focus:border-edge-strong"
-            />
-            <button
-              type="submit"
-              disabled={pending}
-              className="btn-primary rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50"
-            >
-              {pending ? "Adding..." : "Add"}
-            </button>
-            {state && !state.ok && (
-              <p className="w-full text-sm text-rose-500" role="alert">
-                {state.error}
-              </p>
-            )}
-          </form>
-          {personal.length === 0 ? (
-            <p className="px-4 py-3 text-sm text-muted">
-              Notes to yourself that are not tied to any feedback.
-            </p>
-          ) : (
-            <EntryList entries={personal} />
-          )}
-        </div>
-      </section>
-
-      {orgs.length === 0 ? (
-        <section>
-          <GroupHeading title="Feedback" count={null} />
-          <p className="panel px-4 py-6 text-center text-sm text-muted">
-            Nothing taken on yet. Open any board you work on and use &quot;+
-            To-do&quot; on a piece of feedback to add it here.
+            {failure}
           </p>
+        )}
+        <section>
+          <GroupHeading
+            title="Personal"
+            count={personal.length ? left(personal) : null}
+          />
+          <div className="panel overflow-hidden">
+            <form
+              ref={formRef}
+              action={action}
+              className="flex flex-wrap gap-2 border-b border-edge p-3"
+            >
+              <label className="sr-only" htmlFor="pb-todo-new">
+                Add something to do
+              </label>
+              <input
+                id="pb-todo-new"
+                name="title"
+                required
+                maxLength={300}
+                autoComplete="off"
+                placeholder="Add something of your own, e.g. Record new jab footage"
+                className="min-w-0 flex-1 rounded border border-edge bg-background px-3 py-2 text-sm outline-none focus:border-edge-strong"
+              />
+              <button
+                type="submit"
+                disabled={pending}
+                className="btn-primary rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50"
+              >
+                {pending ? "Adding..." : "Add"}
+              </button>
+              {state && !state.ok && (
+                <p className="w-full text-sm text-rose-500" role="alert">
+                  {state.error}
+                </p>
+              )}
+            </form>
+            {personal.length === 0 ? (
+              <p className="px-4 py-3 text-sm text-muted">
+                Notes to yourself that are not tied to any feedback.
+              </p>
+            ) : (
+              <EntryList entries={personal} />
+            )}
+          </div>
         </section>
-      ) : (
-        orgs.map((org) => (
-          <section key={org.key}>
-            <GroupHeading
-              title={org.name ?? (anyOrg ? "Other boards" : "Boards")}
-              href={org.slug ? `/o/${org.slug}` : undefined}
-              count={org.boards.reduce((n, b) => n + left(b.entries), 0)}
-            />
-            <div className="space-y-3">
-              {org.boards.map((board) => (
-                <BoardList key={board.key} board={board} />
-              ))}
-            </div>
+
+        {orgs.length === 0 ? (
+          <section>
+            <GroupHeading title="Feedback" count={null} />
+            <p className="panel px-4 py-6 text-center text-sm text-muted">
+              Nothing taken on yet. Open any board you work on and use &quot;+
+              To-do&quot; on a piece of feedback to add it here.
+            </p>
           </section>
-        ))
-      )}
-    </div>
+        ) : (
+          orgs.map((org) => (
+            <section key={org.key}>
+              <GroupHeading
+                title={org.name ?? (anyOrg ? "Other boards" : "Boards")}
+                href={org.slug ? `/o/${org.slug}` : undefined}
+                count={org.boards.reduce((n, b) => n + left(b.entries), 0)}
+              />
+              <div className="space-y-3">
+                {org.boards.map((board) => (
+                  <BoardList key={board.key} board={board} />
+                ))}
+              </div>
+            </section>
+          ))
+        )}
+      </div>
+    </ListActions.Provider>
   );
 }
 
@@ -244,19 +296,21 @@ function EntryList({ entries }: { entries: TodoEntry[] }) {
 }
 
 function Entry({ entry }: { entry: TodoEntry }) {
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const { apply, fail } = useContext(ListActions);
+  const [, start] = useTransition();
   const meta = entry.card ? CARD_TYPE_META[entry.card.type] : null;
   const wontFix = entry.status === "wontfix";
 
   const toggle = () =>
     start(async () => {
+      fail("");
+      apply({ id: entry.id, done: !entry.done });
       const r = await setTodoDone(entry.id, !entry.done);
-      setError(r.ok ? null : r.error);
+      if (!r.ok) fail(r.error);
     });
 
   return (
-    <li className={`relative py-3 pl-4 pr-3 ${pending ? "opacity-60" : ""}`}>
+    <li className="relative py-3 pl-4 pr-3">
       {meta && (
         <span
           aria-hidden
@@ -268,7 +322,7 @@ function Entry({ entry }: { entry: TodoEntry }) {
           id={`pb-todo-${entry.id}`}
           type="checkbox"
           checked={entry.done}
-          disabled={pending || wontFix}
+          disabled={wontFix}
           onChange={toggle}
           aria-label={entry.done ? "Mark as not done" : "Mark as done"}
           className="mt-1 size-4 shrink-0 accent-current"
@@ -309,19 +363,15 @@ function Entry({ entry }: { entry: TodoEntry }) {
               {entry.cardGone && <span>The feedback was deleted</span>}
             </p>
           )}
-          {error && (
-            <p className="mt-1 text-xs text-rose-500" role="alert">
-              {error}
-            </p>
-          )}
         </div>
         <button
           type="button"
-          disabled={pending}
           onClick={() =>
             start(async () => {
+              fail("");
+              apply({ id: entry.id, remove: true });
               const r = await removeTodo(entry.id);
-              setError(r.ok ? null : r.error);
+              if (!r.ok) fail(r.error);
             })
           }
           className="shrink-0 text-xs text-muted hover:text-rose-500"

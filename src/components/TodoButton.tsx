@@ -1,39 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useOptimistic, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { addCardToTodo } from "@/app/todo/actions";
-import type { CardStatus } from "@/lib/cards";
-
-type Taker = { label: string; days: number; you: boolean };
-
-type CardView = { status: CardStatus; inTodo: boolean; takers: Taker[] };
-
-/**
- * What a card shows while a change is on its way to the server: taking it on
- * or picking a new status shows straight away, and if the server refuses, it
- * falls back to what the server last said.
- */
-export function useCardView(
-  status: CardStatus,
-  inTodo: boolean,
-  takers: Taker[],
-) {
-  return useOptimistic<CardView, { take: true } | { status: CardStatus }>(
-    { status, inTodo, takers },
-    (view, change) =>
-      "take" in change
-        ? {
-            // Taking it on marks it acknowledged, as the server does.
-            status: "acknowledged",
-            inTodo: true,
-            takers: view.takers.some((t) => t.you)
-              ? view.takers
-              : [...view.takers, { label: "you", days: 0, you: true }],
-          }
-        : { ...view, status: change.status },
-  );
-}
 
 /** Take a piece of feedback onto your own to-do list. */
 export function TodoButton({

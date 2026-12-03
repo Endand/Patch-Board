@@ -1,6 +1,12 @@
 "use client";
 
-import { useActionState, useState, useTransition, type ReactNode } from "react";
+import {
+  useActionState,
+  useOptimistic,
+  useState,
+  useTransition,
+  type ReactNode,
+} from "react";
 import { GroupPicker } from "@/components/GroupPicker";
 import { ClearSection } from "@/components/ClearSection";
 
@@ -14,6 +20,39 @@ export type ManagedSection = {
   is_hidden?: boolean;
   cardCount?: number;
 };
+
+type SectionChange =
+  | { id: string; move: "up" | "down" }
+  | { id: string; hidden: boolean }
+  | { id: string; name: string; group: string }
+  | { id: string; remove: true };
+
+type ShownSection = ManagedSection & { gone?: boolean };
+
+/** The list as it will be once the server has made the change. */
+function applyChange(
+  list: ShownSection[],
+  change: SectionChange,
+): ShownSection[] {
+  if ("move" in change) {
+    const i = list.findIndex((s) => s.id === change.id);
+    const j = change.move === "up" ? i - 1 : i + 1;
+    if (i < 0 || j < 0 || j >= list.length) return list;
+    const next = [...list];
+    [next[i], next[j]] = [next[j], next[i]];
+    return next;
+  }
+  return list.map((s) => {
+    if (s.id !== change.id) return s;
+    if ("remove" in change) return { ...s, gone: true };
+    if ("hidden" in change) return { ...s, is_hidden: change.hidden };
+    return {
+      ...s,
+      name: change.name.trim() || s.name,
+      group_name: change.group.trim() || null,
+    };
+  });
+}
 
 /**
  * What the editor does to the sections, supplied by whoever renders it.
@@ -48,8 +87,15 @@ export function SectionManager({
   title?: string;
   description?: ReactNode;
 }) {
+  // Moves, renames, hiding and deleting show at once; if the server refuses,
+  // the list goes back to what it last said.
+  const [shown, change] = useOptimistic<ShownSection[], SectionChange>(
+    sections,
+    applyChange,
+  );
+  const visible = shown.filter((s) => !s.gone);
   const groups = [
-    ...new Set(sections.map((s) => s.group_name).filter(Boolean)),
+    ...new Set(visible.map((s) => s.group_name).filter(Boolean)),
   ] as string[];
 
   const [newGroup, setNewGroup] = useState("");
@@ -68,15 +114,16 @@ export function SectionManager({
       {description && <p className="mb-4 text-sm text-muted">{description}</p>}
 
       <ol className="mb-5 space-y-1.5">
-        {sections.map((section, i) => (
+        {shown.map((section) => (
           <Row
             key={section.id}
             actions={actions}
+            change={change}
             boardSlug={boardSlug}
             section={section}
             groups={groups}
-            first={i === 0}
-            last={i === sections.length - 1}
+            first={visible[0]?.id === section.id}
+            last={visible.at(-1)?.id === section.id}
           />
         ))}
       </ol>
@@ -114,6 +161,7 @@ export function SectionManager({
 
 function Row({
   actions,
+  change,
   boardSlug,
   section,
   groups,
@@ -121,8 +169,9 @@ function Row({
   last,
 }: {
   actions: SectionActions;
+  change: (change: SectionChange) => void;
   boardSlug?: string;
-  section: ManagedSection;
+  section: ShownSection;
   groups: string[];
   first: boolean;
   last: boolean;
@@ -132,15 +181,25 @@ function Row({
   const [group, setGroup] = useState(section.group_name ?? "");
   const [confirming, setConfirming] = useState(false);
   const [state, setState] = useState<SectionResult | null>(null);
-  const [pending, start] = useTransition();
+  const [, start] = useTransition();
 
-  const run = (fn: () => Promise<SectionResult>) =>
-    start(async () => setState(await fn()));
+  /** Shows the change at once, then makes it on the server. */
+  const run = (shown: SectionChange, fn: () => Promise<SectionResult>) =>
+    start(async () => {
+      change(shown);
+      setState(await fn());
+    });
   const cards = section.cardCount ?? 0;
   const { setHidden } = actions;
 
   return (
-    <li className="rounded border border-edge bg-background px-3 py-2">
+    <li
+      className={
+        section.gone
+          ? "hidden"
+          : "rounded border border-edge bg-background px-3 py-2"
+      }
+    >
       {editing ? (
         <div className="flex flex-wrap gap-2">
           <input
@@ -157,14 +216,14 @@ function Row({
           />
           <button
             type="button"
-            disabled={pending}
-            onClick={() =>
-              run(async () => {
+            onClick={() => {
+              setEditing(false);
+              run({ id: section.id, name, group }, async () => {
                 const result = await actions.rename(section.id, name, group);
-                if (result.ok) setEditing(false);
+                if (!result.ok) setEditing(true);
                 return result;
-              })
-            }
+              });
+            }}
             className="btn-primary rounded px-2 py-1 text-xs font-medium"
           >
             Save
@@ -210,8 +269,12 @@ function Row({
           <span className="ml-auto flex items-center gap-1 text-xs text-muted">
             <button
               type="button"
-              disabled={pending || first}
-              onClick={() => run(() => actions.move(section.id, "up"))}
+              disabled={first}
+              onClick={() =>
+                run({ id: section.id, move: "up" }, () =>
+                  actions.move(section.id, "up"),
+                )
+              }
               className="rounded px-1.5 py-0.5 enabled:hover:text-foreground disabled:opacity-30"
               aria-label={`Move ${section.name} up`}
             >
@@ -219,8 +282,12 @@ function Row({
             </button>
             <button
               type="button"
-              disabled={pending || last}
-              onClick={() => run(() => actions.move(section.id, "down"))}
+              disabled={last}
+              onClick={() =>
+                run({ id: section.id, move: "down" }, () =>
+                  actions.move(section.id, "down"),
+                )
+              }
               className="rounded px-1.5 py-0.5 enabled:hover:text-foreground disabled:opacity-30"
               aria-label={`Move ${section.name} down`}
             >
@@ -228,7 +295,6 @@ function Row({
             </button>
             <button
               type="button"
-              disabled={pending}
               onClick={() => setEditing(true)}
               className="rounded px-1.5 py-0.5 hover:text-foreground"
             >
@@ -237,9 +303,10 @@ function Row({
             {setHidden && (
               <button
                 type="button"
-                disabled={pending}
                 onClick={() =>
-                  run(() => setHidden(section.id, !section.is_hidden))
+                  run({ id: section.id, hidden: !section.is_hidden }, () =>
+                    setHidden(section.id, !section.is_hidden),
+                  )
                 }
                 className="rounded px-1.5 py-0.5 hover:text-foreground"
               >
@@ -251,8 +318,11 @@ function Row({
               <>
                 <button
                   type="button"
-                  disabled={pending}
-                  onClick={() => run(() => actions.remove(section.id))}
+                  onClick={() =>
+                    run({ id: section.id, remove: true }, () =>
+                      actions.remove(section.id),
+                    )
+                  }
                   className="rounded px-1.5 py-0.5 font-medium text-rose-500"
                 >
                   {cards > 0 ? `Delete with ${cards}` : "Confirm"}
@@ -268,7 +338,6 @@ function Row({
             ) : (
               <button
                 type="button"
-                disabled={pending}
                 onClick={() => setConfirming(true)}
                 className="rounded px-1.5 py-0.5 hover:text-rose-500"
               >

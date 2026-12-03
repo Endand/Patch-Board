@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { OptimisticRow, useHideRow } from "@/components/OptimisticRow";
 import { MakeOwner } from "@/components/MakeOwner";
 import { useActionState, useState, useTransition } from "react";
 import {
@@ -289,7 +290,7 @@ export function BoardSettings({
 
           <ul className="mb-4 space-y-2">
             {admins.map((admin) => (
-              <li
+              <OptimisticRow
                 key={admin.id}
                 className="flex flex-wrap items-center gap-2 rounded border border-edge bg-background px-3 py-2 text-sm"
               >
@@ -322,7 +323,7 @@ export function BoardSettings({
                     <RemoveAdmin slug={slug} userId={admin.id} />
                   </span>
                 )}
-              </li>
+              </OptimisticRow>
             ))}
             {org &&
               inherited
@@ -460,6 +461,7 @@ export function BoardSettings({
 function RemoveAdmin({ slug, userId }: { slug: string; userId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const hideRow = useHideRow();
 
   return (
     <span className="ml-auto flex items-center gap-2">
@@ -469,6 +471,7 @@ function RemoveAdmin({ slug, userId }: { slug: string; userId: string }) {
         disabled={pending}
         onClick={() =>
           start(async () => {
+            hideRow();
             const result = await removeAdmin(slug, userId);
             if (!result.ok) setError(result.error);
           })

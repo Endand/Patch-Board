@@ -22,12 +22,18 @@ export function TakenBy({
   status,
   takers,
   canRelease,
+  onRelease,
+  onError,
 }: {
   slug: string;
   cardId: string;
   status: CardStatus;
   takers: Taker[];
   canRelease: boolean;
+  /** Shows the card as taken back at once, before the server answers. */
+  onRelease?: () => void;
+  /** Where to report a refusal, since this line is gone by then. */
+  onError?: (error: string) => void;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -69,9 +75,10 @@ export function TakenBy({
               disabled={pending}
               onClick={() =>
                 start(async () => {
+                  onRelease?.();
                   const r = await releaseCard(slug, cardId);
                   if (r.ok) setConfirming(false);
-                  setError(r.ok ? null : r.error);
+                  else (onError ?? setError)(r.error);
                 })
               }
               className="font-medium text-rose-500 hover:underline disabled:opacity-50"

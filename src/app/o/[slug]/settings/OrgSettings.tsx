@@ -2,6 +2,7 @@
 
 import { useActionState, useState, useTransition } from "react";
 import type { Board } from "@/lib/cards";
+import { OptimisticRow, useHideRow } from "@/components/OptimisticRow";
 import { MakeOwner } from "@/components/MakeOwner";
 import {
   addOrgAdmin,
@@ -140,7 +141,7 @@ export function OrgSettings({
 
           <ul className="mb-4 space-y-2">
             {admins.map((admin) => (
-              <li
+              <OptimisticRow
                 key={admin.id}
                 className="flex flex-wrap items-center gap-2 rounded border border-edge bg-background px-3 py-2 text-sm"
               >
@@ -168,7 +169,7 @@ export function OrgSettings({
                     />
                   </span>
                 )}
-              </li>
+              </OptimisticRow>
             ))}
           </ul>
 
@@ -195,7 +196,7 @@ export function OrgSettings({
           ) : (
             <ul className="mb-5 space-y-2">
               {boardsIn.map((board) => (
-                <li
+                <OptimisticRow
                   key={board.id}
                   className="flex flex-wrap items-center gap-2 rounded border border-edge bg-background px-3 py-2 text-sm"
                 >
@@ -209,7 +210,7 @@ export function OrgSettings({
                     label="Remove"
                     run={() => setBoardOrg(slug, board.id, false)}
                   />
-                </li>
+                </OptimisticRow>
               ))}
             </ul>
           )}
@@ -223,7 +224,7 @@ export function OrgSettings({
             ) : (
               <ul className="space-y-2">
                 {boardsAvailable.map((board) => (
-                  <li
+                  <OptimisticRow
                     key={board.id}
                     className="flex flex-wrap items-center gap-2 rounded border border-edge bg-background px-3 py-2 text-sm"
                   >
@@ -232,7 +233,7 @@ export function OrgSettings({
                       label="Add"
                       run={() => setBoardOrg(slug, board.id, true)}
                     />
-                  </li>
+                  </OptimisticRow>
                 ))}
               </ul>
             )}
@@ -313,6 +314,7 @@ function RowAction({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const hideRow = useHideRow();
 
   return (
     <span className="ml-auto flex items-center gap-2">
@@ -322,6 +324,7 @@ function RowAction({
         disabled={pending}
         onClick={() =>
           start(async () => {
+            hideRow();
             const result = await run();
             if (!result.ok) setError(result.error);
           })

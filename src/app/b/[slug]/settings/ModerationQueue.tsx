@@ -13,7 +13,8 @@ import {
   type Section,
 } from "@/lib/cards";
 import { CardEditForm } from "@/components/CardEditForm";
-import { TodoButton, useCardView } from "@/components/TodoButton";
+import { TodoButton } from "@/components/TodoButton";
+import { useCardView } from "@/components/useCardView";
 import { TakenBy } from "@/components/TakenBy";
 import { TagChip } from "@/components/TagChip";
 
@@ -80,8 +81,16 @@ function Row({
   const [confirming, setConfirming] = useState(false);
   const [editing, setEditing] = useState(false);
   const [pending, start] = useTransition();
-  const [view, change] = useCardView(card.status, inTodo ?? false, takers);
+  const [view, change] = useCardView({
+    status: card.status,
+    tagId: card.tag_id,
+    inTodo: inTodo ?? false,
+    takers,
+  });
   const edited = card.updated_at && card.updated_at !== card.created_at;
+
+  // Deleted: gone from the list straight away, back with an error if refused.
+  if (view.gone) return null;
 
   return (
     <li className="relative overflow-hidden rounded-lg border border-edge bg-surface py-3 pl-5 pr-3">
@@ -135,6 +144,8 @@ function Row({
             status={view.status}
             takers={view.takers}
             canRelease
+            onRelease={() => change({ release: true })}
+            onError={setError}
           />
         )}
 
@@ -189,6 +200,7 @@ function Row({
               disabled={pending}
               onClick={() =>
                 start(async () => {
+                  change({ remove: true });
                   const r = await deleteCard(slug, card.id, "");
                   if (!r.ok) setError(r.error);
                 })

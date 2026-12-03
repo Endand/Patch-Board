@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 import {
   deleteCard,
   setCardStatus,
@@ -21,7 +21,8 @@ import { setVoted, useClientKey, useHasVoted } from "@/lib/identity";
 import { CardEditForm } from "@/components/CardEditForm";
 import { MediaEmbed } from "@/components/MediaEmbed";
 import { StatusTitle } from "@/components/StatusTitle";
-import { TodoButton, useCardView } from "@/components/TodoButton";
+import { TodoButton } from "@/components/TodoButton";
+import { useCardView } from "@/components/useCardView";
 import { TakenBy } from "@/components/TakenBy";
 import { TagChip, tagStyle } from "@/components/TagChip";
 
@@ -50,24 +51,39 @@ export function CardItem({
   takers?: { label: string; days: number; you: boolean }[];
 }) {
   const meta = CARD_TYPE_META[card.type];
-  const tag = card.tag_id ? tags.find((t) => t.id === card.tag_id) : undefined;
   const key = useClientKey();
-  const voted = useHasVoted(card.id);
+  const hasVoted = useHasVoted(card.id);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
-  const [pending, start] = useTransition();
-  const [view, change] = useCardView(card.status, todo?.inList ?? false, takers);
+  const [, start] = useTransition();
+  const [view, change] = useCardView({
+    status: card.status,
+    tagId: card.tag_id,
+    inTodo: todo?.inList ?? false,
+    takers,
+  });
+  // The vote shows at once; the count settles when the server answers.
+  const [ballot, flipVote] = useOptimistic(
+    { voted: hasVoted, count: card.vote_count },
+    (b) => ({ voted: !b.voted, count: b.count + (b.voted ? -1 : 1) }),
+  );
+  const voted = ballot.voted;
+  const tag = view.tagId ? tags.find((t) => t.id === view.tagId) : undefined;
 
   const mine = Boolean(key) && card.author_key === key;
   const edited = card.updated_at && card.updated_at !== card.created_at;
 
   function vote() {
     start(async () => {
+      flipVote(null);
       const result = await toggleVote(slug, card.id, key);
       if (!result.ok) return setError(result.error);
-      setVoted(card.id, !voted);
+      setVoted(card.id, !hasVoted);
     });
   }
+
+  // Deleted: gone from the list straight away, back with an error if refused.
+  if (view.gone) return null;
 
   return (
     <article className="relative overflow-hidden rounded-lg border border-edge bg-surface">
@@ -96,12 +112,13 @@ export function CardItem({
               <span className="sr-only">Tag</span>
               {/* Keyed on the tag, so a change made anywhere else shows here. */}
               <select
-                key={card.tag_id ?? ""}
-                defaultValue={card.tag_id ?? ""}
-                disabled={pending}
+                key={view.tagId ?? ""}
+                defaultValue={view.tagId ?? ""}
                 onChange={(e) =>
                   start(async () => {
-                    const r = await setCardTag(slug, card.id, e.target.value);
+                    const tagId = e.target.value;
+                    change({ tagId: tagId || null });
+                    const r = await setCardTag(slug, card.id, tagId);
                     if (!r.ok) setError(r.error);
                   })
                 }
@@ -134,7 +151,7 @@ export function CardItem({
               <button
                 type="button"
                 onClick={vote}
-                disabled={pending || !key}
+                disabled={!key}
                 aria-pressed={voted}
                 className={`rounded border px-2 py-0.5 text-xs transition ${
                   voted
@@ -142,7 +159,7 @@ export function CardItem({
                     : "border-transparent text-muted hover:text-foreground"
                 }`}
               >
-                ▲ {card.vote_count}
+                ▲ {ballot.count}
               </button>
             )}
             {!canVote && card.vote_count > 0 && (
@@ -193,6 +210,8 @@ export function CardItem({
               status={view.status}
               takers={view.takers}
               canRelease={isOwner}
+              onRelease={() => change({ release: true })}
+              onError={setError}
             />
           )}
 
@@ -247,9 +266,9 @@ export function CardItem({
           {(mine || isOwner) && (
             <button
               type="button"
-              disabled={pending}
               onClick={() =>
                 start(async () => {
+                  change({ remove: true });
                   const r = await deleteCard(slug, card.id, key);
                   if (!r.ok) setError(r.error);
                 })

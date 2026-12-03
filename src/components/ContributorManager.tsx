@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useActionState, useState, useTransition } from "react";
+import { OptimisticRow, useHideRow } from "@/components/OptimisticRow";
 import type { ContributorResult } from "@/app/contributors/actions";
 
 type Person = { id: string; label: string };
@@ -43,7 +44,12 @@ export function ContributorManager({
 
       <ul className="mb-4 space-y-2">
         {people.map((p) => (
-          <Row key={p.id} person={p} remove={remove} />
+          <OptimisticRow
+            key={p.id}
+            className="flex flex-wrap items-center gap-2 rounded border border-edge bg-background px-3 py-2 text-sm"
+          >
+            <Row person={p} remove={remove} />
+          </OptimisticRow>
         ))}
         {inheritedFrom &&
           inherited.map((p) => (
@@ -107,9 +113,10 @@ function Row({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const hideRow = useHideRow();
 
   return (
-    <li className="flex flex-wrap items-center gap-2 rounded border border-edge bg-background px-3 py-2 text-sm">
+    <>
       <span>{person.label}</span>
       {error && <span className="text-xs text-rose-500">{error}</span>}
       <button
@@ -117,6 +124,7 @@ function Row({
         disabled={pending}
         onClick={() =>
           start(async () => {
+            hideRow();
             const r = await remove(person.id);
             setError(r.ok ? null : r.error);
           })
@@ -125,6 +133,6 @@ function Row({
       >
         Remove
       </button>
-    </li>
+    </>
   );
 }

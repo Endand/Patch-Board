@@ -4,6 +4,7 @@ import Link from "next/link";
 import {
   useActionState,
   useEffect,
+  useOptimistic,
   useRef,
   useState,
   useTransition,
@@ -144,13 +145,30 @@ function TagRow({ tag }: { tag: EditableTag }) {
   const [name, setName] = useState(tag.name);
   const [confirming, setConfirming] = useState(false);
   const [result, setResult] = useState<TagResult | null>(null);
-  const [pending, start] = useTransition();
+  const [, start] = useTransition();
+  // A rename or removal shows at once, and undoes itself if refused.
+  const [shown, change] = useOptimistic(
+    { name: tag.name, gone: false },
+    (now, c: { name: string } | { gone: true }) => ({ ...now, ...c }),
+  );
 
-  const run = (fn: () => Promise<TagResult>) =>
-    start(async () => setResult(await fn()));
+  const run = (
+    c: { name: string } | { gone: true },
+    fn: () => Promise<TagResult>,
+  ) =>
+    start(async () => {
+      change(c);
+      setResult(await fn());
+    });
 
   return (
-    <li className="rounded border border-edge bg-background px-3 py-2 text-sm">
+    <li
+      className={
+        shown.gone
+          ? "hidden"
+          : "rounded border border-edge bg-background px-3 py-2 text-sm"
+      }
+    >
       <div className="flex flex-wrap items-center gap-2">
         {editing ? (
           <>
@@ -163,14 +181,14 @@ function TagRow({ tag }: { tag: EditableTag }) {
             />
             <button
               type="button"
-              disabled={pending}
-              onClick={() =>
-                run(async () => {
+              onClick={() => {
+                setEditing(false);
+                run({ name: name.trim() || tag.name }, async () => {
                   const r = await renameTag(tag.id, name);
-                  if (r.ok) setEditing(false);
+                  if (!r.ok) setEditing(true);
                   return r;
-                })
-              }
+                });
+              }}
               className="btn-primary rounded px-2 py-1 text-xs font-medium"
             >
               Save
@@ -189,7 +207,7 @@ function TagRow({ tag }: { tag: EditableTag }) {
         ) : (
           <>
             <ColorControl tag={tag} />
-            <TagChip name={tag.name} color={tag.color} />
+            <TagChip name={shown.name} color={tag.color} />
             {tag.uses !== undefined && (
               <span className="text-xs text-muted tabular-nums">
                 {tag.uses} {tag.uses === 1 ? "card" : "cards"}
@@ -207,8 +225,9 @@ function TagRow({ tag }: { tag: EditableTag }) {
                 <>
                   <button
                     type="button"
-                    disabled={pending}
-                    onClick={() => run(() => removeTag(tag.id))}
+                    onClick={() =>
+                      run({ gone: true }, () => removeTag(tag.id))
+                    }
                     className="rounded px-1.5 py-0.5 font-medium text-rose-500"
                   >
                     {tag.uses ? `Remove from ${tag.uses}` : "Confirm"}
