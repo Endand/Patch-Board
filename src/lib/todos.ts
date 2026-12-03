@@ -25,7 +25,11 @@ export type TodoEntry = {
   /** The card's status, for feedback entries whose card still exists. */
   status: CardStatus | null;
   card: { id: string; type: CardType } | null;
-  board: { slug: string; name: string } | null;
+  board: {
+    slug: string;
+    name: string;
+    org: { slug: string; name: string } | null;
+  } | null;
   section: { id: string; name: string } | null;
   /** Feedback that was deleted after it was added. */
   cardGone: boolean;
@@ -66,13 +70,29 @@ export async function loadTodos(userId: string): Promise<TodoEntry[]> {
   const sectionIds = [...new Set([...cards.values()].map((c) => c.section_id))];
   const [{ data: boardRows }, { data: sectionRows }] = await Promise.all([
     boardIds.length
-      ? db.from("boards").select("id, slug, name").in("id", boardIds)
+      ? db.from("boards").select("id, slug, name, org_id").in("id", boardIds)
       : Promise.resolve({ data: [] }),
     sectionIds.length
       ? db.from("sections").select("id, name").in("id", sectionIds)
       : Promise.resolve({ data: [] }),
   ]);
   const boards = new Map((boardRows ?? []).map((b) => [b.id as string, b]));
+  const orgIds = [
+    ...new Set(
+      (boardRows ?? [])
+        .map((b) => b.org_id as string | null)
+        .filter((x): x is string => !!x),
+    ),
+  ];
+  const { data: orgRows } = orgIds.length
+    ? await db.from("organizations").select("id, slug, name").in("id", orgIds)
+    : { data: [] };
+  const orgs = new Map(
+    (orgRows ?? []).map((o) => [
+      o.id as string,
+      { slug: o.slug as string, name: o.name as string },
+    ]),
+  );
   const sections = new Map((sectionRows ?? []).map((s) => [s.id as string, s]));
 
   return rows.map((r) => {
@@ -85,11 +105,21 @@ export async function loadTodos(userId: string): Promise<TodoEntry[]> {
       // The live title when the card still exists, so admin edits show up.
       title: card?.title ?? r.title,
       createdAt: r.created_at,
-      done: card ? card.status === "fixed" || card.status === "wontfix" : r.done,
+      done: card
+        ? card.status === "fixed" || card.status === "wontfix"
+        : r.done,
       status: card?.status ?? null,
       card: card ? { id: card.id, type: card.type } : null,
-      board: board ? { slug: board.slug as string, name: board.name as string } : null,
-      section: section ? { id: section.id as string, name: section.name as string } : null,
+      board: board
+        ? {
+            slug: board.slug as string,
+            name: board.name as string,
+            org: orgs.get(board.org_id as string) ?? null,
+          }
+        : null,
+      section: section
+        ? { id: section.id as string, name: section.name as string }
+        : null,
       cardGone: r.kind === "card" && !card,
     };
   });

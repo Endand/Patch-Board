@@ -140,6 +140,7 @@ function Row({
         <label className="flex items-center gap-1">
           <span className="sr-only">Status</span>
           <select
+            key={card.status}
             defaultValue={card.status}
             disabled={pending}
             onChange={(e) =>

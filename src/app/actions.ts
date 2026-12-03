@@ -5,7 +5,9 @@ import { db } from "@/lib/supabase";
 import { isCardType, CARD_STATUSES, type CardStatus } from "@/lib/cards";
 import { tagsForBoard } from "@/lib/tags";
 import type { BoardRow, FieldMode, Grant } from "@/lib/access";
+import { currentAccount } from "@/lib/auth";
 import {
+  canTakeOn,
   canWrite,
   grantFor,
   ipHash,
@@ -18,8 +20,7 @@ import {
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
 type Authorized =
-  | { ok: true; board: BoardRow; grant: Grant }
-  | { ok: false; error: string };
+  { ok: true; board: BoardRow; grant: Grant } | { ok: false; error: string };
 
 /** Every action re-derives the grant server side. Never trust the form. */
 async function authorize(
@@ -270,7 +271,11 @@ export async function deleteAllCards(
   const auth = await authorize(slug, "owner");
   if (!auth.ok) return auth;
 
-  if (String(formData.get("confirm") ?? "").trim().toLowerCase() !== "delete all") {
+  if (
+    String(formData.get("confirm") ?? "")
+      .trim()
+      .toLowerCase() !== "delete all"
+  ) {
     return { ok: false, error: 'Type "delete all" to confirm' };
   }
 
@@ -343,6 +348,43 @@ export async function deleteCard(
   }
 
   await db.from("cards").delete().eq("id", cardId);
+  revalidatePath(`/b/${slug}`, "layout");
+  return { ok: true };
+}
+
+/**
+ * Change which tag a card carries.
+ *
+ * Open to admins and contributors, since sorting feedback into the right
+ * bucket is part of working through it. Like a status change, it is not an
+ * edit to anyone's words, so the card is not marked edited.
+ */
+export async function setCardTag(
+  slug: string,
+  cardId: string,
+  tagId: string,
+): Promise<ActionResult> {
+  const board = await loadBoard(slug);
+  if (!board) return { ok: false, error: "Board not found" };
+
+  let allowed = isOwner(await grantFor(board));
+  if (!allowed) {
+    const account = await currentAccount();
+    allowed = Boolean(account && (await canTakeOn(board, account.id)));
+  }
+  if (!allowed) {
+    return { ok: false, error: "Only admins and contributors can change tags" };
+  }
+
+  const tag = await validTag(board, tagId);
+  if (tag === false) return { ok: false, error: "Unknown tag" };
+
+  await db
+    .from("cards")
+    .update({ tag_id: tag })
+    .eq("id", cardId)
+    .eq("board_id", board.id);
+
   revalidatePath(`/b/${slug}`, "layout");
   return { ok: true };
 }

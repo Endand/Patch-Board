@@ -250,6 +250,12 @@ function TagRow({ tag }: { tag: EditableTag }) {
  */
 function ColorControl({ tag }: { tag: EditableTag }) {
   const [color, setColor] = useState(tag.color);
+  const [seen, setSeen] = useState(tag.color);
+  if (tag.color !== seen) {
+    // The saved color changed underneath (Auto, or another tab): follow it.
+    setSeen(tag.color);
+    setColor(tag.color);
+  }
   const [error, setError] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 

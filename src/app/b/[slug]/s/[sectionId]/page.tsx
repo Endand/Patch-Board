@@ -149,6 +149,7 @@ export default async function SectionPage({
           tags={tags}
           canVote={writable}
           isOwner={isOwner(grant)}
+          canTag={isOwner(grant) || canTake}
           todoIds={todoIds}
         />
       )}

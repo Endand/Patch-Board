@@ -24,6 +24,7 @@ import { tagsForBoard } from "@/lib/tags";
 import { ContributorTable } from "@/components/ContributorTable";
 import { cardFactsFor } from "@/lib/contributor-data";
 import { rankContributors } from "@/lib/contributors";
+import { SettingsTabs, type SettingsTab } from "@/components/SettingsTabs";
 
 export const dynamic = "force-dynamic";
 
@@ -223,7 +224,6 @@ export default async function SettingsPage({
     structure: sections.length,
     feedback: cards.length,
   };
-  const current = TABS.find((t) => t.id === tab) ?? TABS[0];
 
   const boardSettings = (part: "general" | "people" | "advanced") => (
     <BoardSettings
@@ -251,17 +251,18 @@ export default async function SettingsPage({
     />
   );
 
+  const tabs: SettingsTab[] = TABS.map((t) => ({
+    ...t,
+    count: counts[t.id],
+    apart: t.id === "advanced",
+  }));
+
   return (
-    <main className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6 sm:py-12">
-      <Link
-        href={`/b/${slug}`}
-        className="text-sm text-muted hover:text-foreground"
-      >
-        &larr; Back to {board.name}
-      </Link>
-      <div className="mt-3 mb-8">
-        <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
-        <p className="mt-1 text-sm text-muted">
+    <SettingsTabs
+      back={{ href: `/b/${slug}`, label: `Back to ${board.name}` }}
+      title="Settings"
+      subtitle={
+        <>
           {board.name}
           {org && (
             <>
@@ -275,147 +276,103 @@ export default async function SettingsPage({
               </Link>
             </>
           )}
-        </p>
-      </div>
+        </>
+      }
+      baseHref={`/b/${slug}/settings`}
+      tabs={tabs}
+      current={tab}
+    >
+      {tab === "general" && boardSettings("general")}
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-8 md:grid-cols-[13rem_minmax(0,1fr)]">
-        <nav aria-label="Settings" className="min-w-0 md:sticky md:top-6 md:self-start">
-          <ul className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:flex-col md:overflow-visible md:px-0 md:pb-0">
-            {TABS.map((t) => {
-              const active = t.id === tab;
-              return (
-                <li
-                  key={t.id}
-                  className={`shrink-0 ${t.id === "advanced" ? "md:mt-3 md:border-t md:border-edge md:pt-3" : ""}`}
-                >
-                  <Link
-                    href={
-                      t.id === "general"
-                        ? `/b/${slug}/settings`
-                        : `/b/${slug}/settings?tab=${t.id}`
-                    }
-                    scroll={false}
-                    aria-current={active ? "page" : undefined}
-                    className={`flex items-center justify-between gap-3 whitespace-nowrap rounded-lg px-3 py-2 text-sm transition ${
-                      active
-                        ? "bg-surface font-medium text-foreground ring-1 ring-edge"
-                        : "text-muted hover:bg-surface hover:text-foreground"
-                    }`}
-                  >
-                    {t.label}
-                    {counts[t.id] !== undefined && (
-                      <span className="text-xs tabular-nums text-muted">
-                        {counts[t.id]}
-                      </span>
-                    )}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
-
-        <div className="min-w-0">
-          <header className="mb-5">
-            <h2 className="text-xl font-semibold tracking-tight">
-              {current.label}
-            </h2>
-            <p className="mt-0.5 text-sm text-muted">{current.hint}</p>
-          </header>
-
-          {tab === "general" && boardSettings("general")}
-
-          {tab === "people" && (
-            <div className="space-y-6">
-              {boardSettings("people")}
-              <ContributorManager
-                idPrefix="pb-board-contrib"
-                description="People who work on this board's feedback without running it. They can see and post on the board even if it is private, and take feedback onto their to-do list. They cannot change settings or moderate. They need an account."
-                people={boardContribIds.map(contribPerson)}
-                inherited={orgContribIds.map(contribPerson)}
-                inheritedFrom={
-                  org
-                    ? { name: org.name, href: `/o/${org.slug}/settings` }
-                    : undefined
-                }
-                add={addContributor.bind(null, "board", board.id)}
-                remove={removeContributor.bind(null, "board", board.id)}
-              />
-            </div>
-          )}
-
-          {tab === "structure" && (
-            <div className="space-y-6">
-              <SectionManager
-                boardSlug={slug}
-                description="The board was generated from a template. Add whatever the template does not cover, rename what does not fit, and reorder freely."
-                actions={{
-                  add: addSection.bind(null, slug),
-                  rename: renameSection.bind(null, slug),
-                  move: moveSection.bind(null, slug),
-                  remove: deleteSection.bind(null, slug),
-                  setHidden: setSectionHidden.bind(null, slug),
-                }}
-                sections={sections.map((section) => ({
-                  id: section.id,
-                  name: section.name,
-                  group_name: section.group_name,
-                  is_hidden: section.is_hidden,
-                  cardCount: cardsPerSection.get(section.id) ?? 0,
-                }))}
-              />
-              <TagManager
-                idPrefix="pb-board-tags"
-                description="What a piece of feedback is about, separate from its type. Posters can choose one when they write, and anyone can filter by it."
-                tags={withUses("board")}
-                inherited={withUses("org")}
-                inheritedEditable={orgTagsEditable}
-                inheritedFrom={
-                  org
-                    ? { name: org.name, href: `/o/${org.slug}/settings` }
-                    : undefined
-                }
-                add={addTag.bind(null, "board", board.id)}
-              />
-            </div>
-          )}
-
-          {tab === "feedback" && (
-            <div className="space-y-6">
-              <section className="panel p-5">
-                <h2 className="mb-1 text-lg font-medium">All feedback</h2>
-                <p className="mb-4 text-sm text-muted">
-                  {cards.length} {cards.length === 1 ? "card" : "cards"}, newest
-                  first. Set a status or remove anything that does not belong.
-                </p>
-                <ModerationQueue
-                  slug={slug}
-                  cards={cards}
-                  sections={sections}
-                  sectionNames={Object.fromEntries(sectionNames)}
-                  tags={boardTags}
-                  todoIds={me ? await todoCardIds(me.id, board.id) : null}
-                />
-              </section>
-              <section className="panel p-5">
-                <h2 className="mb-1 text-lg font-medium">Feedback givers</h2>
-                <p className="mb-4 text-sm text-muted">
-                  Who has given the most feedback, counting the cards that exist
-                  now. Names are typed by whoever posts and are not verified.
-                  Select a name to see only their feedback.
-                </p>
-                <ContributorTable
-                  contributors={contributors}
-                  boardSlug={slug}
-                  idPrefix="pb-board-rank"
-                />
-              </section>
-            </div>
-          )}
-
-          {tab === "advanced" && boardSettings("advanced")}
+      {tab === "people" && (
+        <div className="space-y-6">
+          {boardSettings("people")}
+          <ContributorManager
+            idPrefix="pb-board-contrib"
+            description="People who work on this board's feedback without running it. They can see and post on the board even if it is private, and take feedback onto their to-do list. They cannot change settings or moderate. They need an account."
+            people={boardContribIds.map(contribPerson)}
+            inherited={orgContribIds.map(contribPerson)}
+            inheritedFrom={
+              org
+                ? { name: org.name, href: `/o/${org.slug}/settings` }
+                : undefined
+            }
+            add={addContributor.bind(null, "board", board.id)}
+            remove={removeContributor.bind(null, "board", board.id)}
+          />
         </div>
-      </div>
-    </main>
+      )}
+
+      {tab === "structure" && (
+        <div className="space-y-6">
+          <SectionManager
+            boardSlug={slug}
+            description="The board was generated from a template. Add whatever the template does not cover, rename what does not fit, and reorder freely."
+            actions={{
+              add: addSection.bind(null, slug),
+              rename: renameSection.bind(null, slug),
+              move: moveSection.bind(null, slug),
+              remove: deleteSection.bind(null, slug),
+              setHidden: setSectionHidden.bind(null, slug),
+            }}
+            sections={sections.map((section) => ({
+              id: section.id,
+              name: section.name,
+              group_name: section.group_name,
+              is_hidden: section.is_hidden,
+              cardCount: cardsPerSection.get(section.id) ?? 0,
+            }))}
+          />
+          <TagManager
+            idPrefix="pb-board-tags"
+            description="What a piece of feedback is about, separate from its type. Posters can choose one when they write, and anyone can filter by it."
+            tags={withUses("board")}
+            inherited={withUses("org")}
+            inheritedEditable={orgTagsEditable}
+            inheritedFrom={
+              org
+                ? { name: org.name, href: `/o/${org.slug}/settings` }
+                : undefined
+            }
+            add={addTag.bind(null, "board", board.id)}
+          />
+        </div>
+      )}
+
+      {tab === "feedback" && (
+        <div className="space-y-6">
+          <section className="panel p-5">
+            <h2 className="mb-1 text-lg font-medium">All feedback</h2>
+            <p className="mb-4 text-sm text-muted">
+              {cards.length} {cards.length === 1 ? "card" : "cards"}, newest
+              first. Set a status or remove anything that does not belong.
+            </p>
+            <ModerationQueue
+              slug={slug}
+              cards={cards}
+              sections={sections}
+              sectionNames={Object.fromEntries(sectionNames)}
+              tags={boardTags}
+              todoIds={me ? await todoCardIds(me.id, board.id) : null}
+            />
+          </section>
+          <section className="panel p-5">
+            <h2 className="mb-1 text-lg font-medium">Feedback givers</h2>
+            <p className="mb-4 text-sm text-muted">
+              Who has given the most feedback, counting the cards that exist
+              now. Names are typed by whoever posts and are not verified. Select
+              a name to see only their feedback.
+            </p>
+            <ContributorTable
+              contributors={contributors}
+              boardSlug={slug}
+              idPrefix="pb-board-rank"
+            />
+          </section>
+        </div>
+      )}
+
+      {tab === "advanced" && boardSettings("advanced")}
+    </SettingsTabs>
   );
 }

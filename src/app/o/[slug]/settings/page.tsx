@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { db } from "@/lib/supabase";
 import { grantForOrg, isOwner, loadOrg } from "@/lib/access";
@@ -15,6 +14,11 @@ import { loadTemplate, visibleTemplates } from "@/lib/template-data";
 import { ContributorTable } from "@/components/ContributorTable";
 import { cardFactsFor } from "@/lib/contributor-data";
 import { rankContributors } from "@/lib/contributors";
+import {
+  SettingsTabs,
+  pickTab,
+  type SettingsTab,
+} from "@/components/SettingsTabs";
 
 export const dynamic = "force-dynamic";
 
@@ -22,10 +26,13 @@ export const metadata = { title: "Organization settings" };
 
 export default async function OrgSettingsPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ tab?: string }>;
 }) {
   const { slug } = await params;
+  const { tab: asked } = await searchParams;
 
   const org = await loadOrg(slug);
   if (!org) notFound();
@@ -113,78 +120,126 @@ export default async function OrgSettingsPage({
     ...adminIds.map((id) => ({ id, label: label(id), primary: false })),
   ];
 
+  const tabs: SettingsTab[] = [
+    {
+      id: "general",
+      label: "General",
+      hint: "Name, the shared password, and the template new boards start from.",
+    },
+    {
+      id: "people",
+      label: "People",
+      hint: `Who runs ${org.name} and who works on its boards.`,
+      count: admins.length + contribIds.length,
+    },
+    {
+      id: "boards",
+      label: "Boards",
+      hint: "Which boards belong to this organization.",
+      count: boardsInOrg.length,
+    },
+    {
+      id: "tags",
+      label: "Tags",
+      hint: "Tags every board in the organization can use.",
+      count: orgTags.length,
+    },
+    {
+      id: "feedback",
+      label: "Feedback givers",
+      hint: "Who has posted the most across every board here.",
+    },
+    {
+      id: "advanced",
+      label: "Advanced",
+      hint: "Permanent actions.",
+      apart: true,
+    },
+  ];
+  const tab = pickTab(tabs, asked);
+
+  const orgSettings = (part: "general" | "people" | "boards" | "advanced") => (
+    <OrgSettings
+      part={part}
+      slug={slug}
+      name={org.name}
+      description={org.description}
+      hasPassword={Boolean(org.access_hash)}
+      admins={admins}
+      currentUserId={me?.id ?? null}
+      boardsIn={boardsInOrg}
+      boardsAvailable={(mineRows ?? []) as Board[]}
+    />
+  );
+
   return (
-    <main className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6">
-      <Link
-        href={`/o/${slug}`}
-        className="text-sm text-muted hover:text-foreground"
-      >
-        &larr; {org.name}
-      </Link>
-      <h1 className="mt-3 text-2xl font-semibold tracking-tight">
-        Organization settings
-      </h1>
-      <p className="mt-1 mb-8 text-sm text-muted">
-        Everything here applies to all {(inRows ?? []).length} boards inside.
-      </p>
+    <SettingsTabs
+      back={{ href: `/o/${slug}`, label: `Back to ${org.name}` }}
+      title="Organization settings"
+      subtitle={`${org.name} · ${boardsInOrg.length} ${
+        boardsInOrg.length === 1 ? "board" : "boards"
+      }`}
+      baseHref={`/o/${slug}/settings`}
+      tabs={tabs}
+      current={tab}
+    >
+      {tab === "general" && (
+        <div className="space-y-6">
+          {orgSettings("general")}
+          <OrgDefaultTemplate
+            slug={slug}
+            current={org.default_template_id}
+            templates={templateChoices}
+          />
+        </div>
+      )}
 
-      <OrgSettings
-        slug={slug}
-        name={org.name}
-        description={org.description}
-        hasPassword={Boolean(org.access_hash)}
-        admins={admins}
-        currentUserId={me?.id ?? null}
-        boardsIn={(inRows ?? []) as Board[]}
-        boardsAvailable={(mineRows ?? []) as Board[]}
-      />
+      {tab === "people" && (
+        <div className="space-y-6">
+          {orgSettings("people")}
+          <ContributorManager
+            idPrefix="pb-org-contrib"
+            description={`People who work on feedback across every board in ${org.name} without running it. They can see and post on its boards, private ones included, and take feedback onto their to-do list. They cannot change settings or moderate. They need an account.`}
+            people={contribIds.map((id) => ({
+              id,
+              label: contribLabels.get(id)?.label ?? "Unknown account",
+            }))}
+            add={addContributor.bind(null, "org", org.id)}
+            remove={removeContributor.bind(null, "org", org.id)}
+          />
+        </div>
+      )}
 
-      <div className="mt-10">
-        <ContributorManager
-          idPrefix="pb-org-contrib"
-          description={`People who work on feedback across every board in ${org.name} without running it. They can see and post on its boards, private ones included, and take feedback onto their to-do list. They cannot change settings or moderate. They need an account.`}
-          people={contribIds.map((id) => ({
-            id,
-            label: contribLabels.get(id)?.label ?? "Unknown account",
-          }))}
-          add={addContributor.bind(null, "org", org.id)}
-          remove={removeContributor.bind(null, "org", org.id)}
-        />
-      </div>
+      {tab === "boards" && orgSettings("boards")}
 
-      <div className="mt-10">
+      {tab === "tags" && (
         <TagManager
           idPrefix="pb-org-tags"
+          title="Shared tags"
           description={`Available on every board in ${org.name}. A board can add its own on top in its settings.`}
           tags={orgTags}
           add={addTag.bind(null, "org", org.id)}
         />
-      </div>
+      )}
 
-      <div className="mt-10">
-        <OrgDefaultTemplate
-          slug={slug}
-          current={org.default_template_id}
-          templates={templateChoices}
-        />
-      </div>
-
-      <section className="mt-12">
-        <h2 className="mb-1 text-lg font-medium">Feedback givers</h2>
-        <p className="mb-4 text-sm text-muted">
-          Feedback added up across all {boardsInOrg.length}{" "}
-          {boardsInOrg.length === 1 ? "board" : "boards"} in {org.name},
-          counting the cards that exist now. The same name on two boards counts
-          as one person.
-        </p>
-        <div className="panel p-5">
+      {tab === "feedback" && (
+        <section className="panel p-5">
+          <h2 className="mb-1 text-lg font-medium">Most feedback</h2>
+          <p className="mb-4 text-sm text-muted">
+            Feedback added up across all {boardsInOrg.length}{" "}
+            {boardsInOrg.length === 1 ? "board" : "boards"} in {org.name},
+            counting the cards that exist now. The same name on two boards
+            counts as one person.
+          </p>
           <ContributorTable
             contributors={contributors}
             showBoards
             idPrefix="pb-org-rank"
           />
-        </div>
-      </section>
-    </main>
+        </section>
+      )}
+
+      {tab === "advanced" && orgSettings("advanced")}
+    </SettingsTabs>
   );
 }

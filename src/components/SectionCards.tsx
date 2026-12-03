@@ -33,6 +33,7 @@ export function SectionCards({
   sections,
   canVote,
   isOwner,
+  canTag = false,
   tags = [],
   todoIds = null,
   viewKey,
@@ -42,6 +43,7 @@ export function SectionCards({
   sections: Section[];
   canVote: boolean;
   isOwner: boolean;
+  canTag?: boolean;
   tags?: BoardTag[];
   /** Cards on the viewer's to-do list; null when they cannot keep one here. */
   todoIds?: string[] | null;
@@ -249,6 +251,7 @@ export function SectionCards({
               todo={todoIds ? { inList: todoIds.includes(card.id) } : null}
               canVote={canVote}
               isOwner={isOwner}
+              canTag={canTag}
             />
           ))}
         </div>

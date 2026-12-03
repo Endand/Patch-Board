@@ -11,6 +11,69 @@ import {
   type TodoResult,
 } from "./actions";
 
+type BoardGroup = {
+  key: string;
+  name: string;
+  slug: string | null;
+  entries: TodoEntry[];
+};
+
+type OrgGroup = {
+  key: string;
+  name: string | null;
+  slug: string | null;
+  boards: BoardGroup[];
+};
+
+const left = (entries: TodoEntry[]) => entries.filter((e) => !e.done).length;
+
+/**
+ * Feedback grouped the way the work is: by organization, then by board, each
+ * board with its own list. Boards with something left come first.
+ */
+function groupFeedback(entries: TodoEntry[]): OrgGroup[] {
+  const boards = new Map<
+    string,
+    BoardGroup & { org: OrgGroup["slug"]; orgName: string | null }
+  >();
+  for (const e of entries) {
+    const key = e.board?.slug ?? "gone";
+    const group = boards.get(key) ?? {
+      key,
+      name: e.board?.name ?? "Boards that no longer exist",
+      slug: e.board?.slug ?? null,
+      entries: [],
+      org: e.board?.org?.slug ?? null,
+      orgName: e.board?.org?.name ?? null,
+    };
+    group.entries.push(e);
+    boards.set(key, group);
+  }
+
+  const orgs = new Map<string, OrgGroup>();
+  for (const b of boards.values()) {
+    const key = b.org ?? "";
+    const org = orgs.get(key) ?? {
+      key,
+      name: b.orgName,
+      slug: b.org,
+      boards: [],
+    };
+    org.boards.push(b);
+    orgs.set(key, org);
+  }
+
+  const byWork = (a: BoardGroup, b: BoardGroup) =>
+    Number(left(b.entries) > 0) - Number(left(a.entries) > 0) ||
+    a.name.localeCompare(b.name);
+  const groups = [...orgs.values()];
+  for (const g of groups) g.boards.sort(byWork);
+  // Organizations by name, with boards outside any organization last.
+  return groups.sort((a, b) =>
+    a.name === null ? 1 : b.name === null ? -1 : a.name.localeCompare(b.name),
+  );
+}
+
 export function TodoList({ entries }: { entries: TodoEntry[] }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [state, action, pending] = useActionState<TodoResult | null, FormData>(
@@ -22,69 +85,161 @@ export function TodoList({ entries }: { entries: TodoEntry[] }) {
     null,
   );
 
-  const open = entries.filter((e) => !e.done);
-  const done = entries.filter((e) => e.done);
+  const personal = entries.filter((e) => e.kind === "custom");
+  const orgs = groupFeedback(entries.filter((e) => e.kind === "card"));
+  const anyOrg = orgs.some((o) => o.name !== null);
 
   return (
-    <div className="space-y-8">
-      <form ref={formRef} action={action} className="panel flex flex-wrap gap-2 p-4">
-        <label className="sr-only" htmlFor="pb-todo-new">
-          Add something to do
-        </label>
-        <input
-          id="pb-todo-new"
-          name="title"
-          required
-          maxLength={300}
-          autoComplete="off"
-          placeholder="Add something of your own, e.g. Record new jab footage"
-          className="min-w-0 flex-1 rounded border border-edge bg-background px-3 py-2 text-sm outline-none focus:border-edge-strong"
-        />
-        <button
-          type="submit"
-          disabled={pending}
-          className="btn-primary rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50"
-        >
-          {pending ? "Adding..." : "Add"}
-        </button>
-        {state && !state.ok && (
-          <p className="w-full text-sm text-rose-500" role="alert">
-            {state.error}
-          </p>
-        )}
-      </form>
-
+    <div className="space-y-10">
       <section>
-        <h2 className="mb-3 text-xs font-medium uppercase tracking-widest text-muted">
-          To do <span className="tabular-nums">{open.length}</span>
-        </h2>
-        {open.length === 0 ? (
-          <p className="text-sm text-muted">
-            All clear. Add feedback from any board you run with &quot;Add to
-            to-do&quot;, or add something of your own above.
-          </p>
-        ) : (
-          <ul className="space-y-2">
-            {open.map((e) => (
-              <Entry key={e.id} entry={e} />
-            ))}
-          </ul>
-        )}
+        <GroupHeading
+          title="Personal"
+          count={personal.length ? left(personal) : null}
+        />
+        <div className="panel overflow-hidden">
+          <form
+            ref={formRef}
+            action={action}
+            className="flex flex-wrap gap-2 border-b border-edge p-3"
+          >
+            <label className="sr-only" htmlFor="pb-todo-new">
+              Add something to do
+            </label>
+            <input
+              id="pb-todo-new"
+              name="title"
+              required
+              maxLength={300}
+              autoComplete="off"
+              placeholder="Add something of your own, e.g. Record new jab footage"
+              className="min-w-0 flex-1 rounded border border-edge bg-background px-3 py-2 text-sm outline-none focus:border-edge-strong"
+            />
+            <button
+              type="submit"
+              disabled={pending}
+              className="btn-primary rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50"
+            >
+              {pending ? "Adding..." : "Add"}
+            </button>
+            {state && !state.ok && (
+              <p className="w-full text-sm text-rose-500" role="alert">
+                {state.error}
+              </p>
+            )}
+          </form>
+          {personal.length === 0 ? (
+            <p className="px-4 py-3 text-sm text-muted">
+              Notes to yourself that are not tied to any feedback.
+            </p>
+          ) : (
+            <EntryList entries={personal} />
+          )}
+        </div>
       </section>
 
-      {done.length > 0 && (
+      {orgs.length === 0 ? (
         <section>
-          <h2 className="mb-3 text-xs font-medium uppercase tracking-widest text-muted">
-            Done <span className="tabular-nums">{done.length}</span>
-          </h2>
-          <ul className="space-y-2">
-            {done.map((e) => (
-              <Entry key={e.id} entry={e} />
-            ))}
-          </ul>
+          <GroupHeading title="Feedback" count={null} />
+          <p className="panel px-4 py-6 text-center text-sm text-muted">
+            Nothing taken on yet. Open any board you work on and use &quot;+
+            To-do&quot; on a piece of feedback to add it here.
+          </p>
         </section>
+      ) : (
+        orgs.map((org) => (
+          <section key={org.key}>
+            <GroupHeading
+              title={org.name ?? (anyOrg ? "Other boards" : "Boards")}
+              href={org.slug ? `/o/${org.slug}` : undefined}
+              count={org.boards.reduce((n, b) => n + left(b.entries), 0)}
+            />
+            <div className="space-y-3">
+              {org.boards.map((board) => (
+                <BoardList key={board.key} board={board} />
+              ))}
+            </div>
+          </section>
+        ))
       )}
     </div>
+  );
+}
+
+function GroupHeading({
+  title,
+  href,
+  count,
+}: {
+  title: string;
+  href?: string;
+  /** What is left, or null when there is nothing in the group at all. */
+  count: number | null;
+}) {
+  return (
+    <h2 className="mb-3 flex items-baseline gap-2 text-xs font-medium uppercase tracking-widest text-muted">
+      {href ? (
+        <Link href={href} className="hover:text-foreground">
+          {title}
+        </Link>
+      ) : (
+        title
+      )}
+      {count !== null && (
+        <span className="tabular-nums normal-case tracking-normal">
+          {count > 0 ? `${count} left` : "all done"}
+        </span>
+      )}
+    </h2>
+  );
+}
+
+/** One board's own list: what is left, then what is done, folded away. */
+function BoardList({ board }: { board: BoardGroup }) {
+  const open = board.entries.filter((e) => !e.done);
+  const done = board.entries.filter((e) => e.done);
+
+  return (
+    <div className="panel overflow-hidden">
+      <div className="flex items-center justify-between gap-3 border-b border-edge px-4 py-2.5">
+        {board.slug ? (
+          <Link
+            href={`/b/${board.slug}`}
+            className="truncate font-medium hover:underline"
+          >
+            {board.name}
+          </Link>
+        ) : (
+          <span className="truncate font-medium text-muted">{board.name}</span>
+        )}
+        <span className="shrink-0 text-xs tabular-nums text-muted">
+          {open.length > 0 ? `${open.length} left` : "All done"}
+        </span>
+      </div>
+
+      {open.length > 0 && <EntryList entries={open} />}
+
+      {done.length > 0 && (
+        <details className="group border-t border-edge first:border-t-0">
+          <summary className="cursor-pointer list-none px-4 py-2 text-xs text-muted hover:text-foreground">
+            <span className="inline-block transition group-open:rotate-90">
+              ›
+            </span>{" "}
+            Done {done.length}
+          </summary>
+          <EntryList entries={done} />
+        </details>
+      )}
+    </div>
+  );
+}
+
+function EntryList({ entries }: { entries: TodoEntry[] }) {
+  return (
+    <ul className="divide-y divide-edge">
+      {entries.map((e) => (
+        <Entry key={e.id} entry={e} />
+      ))}
+    </ul>
   );
 }
 
@@ -101,9 +256,7 @@ function Entry({ entry }: { entry: TodoEntry }) {
     });
 
   return (
-    <li
-      className={`panel relative overflow-hidden py-3 pl-4 pr-3 ${pending ? "opacity-60" : ""}`}
-    >
+    <li className={`relative py-3 pl-4 pr-3 ${pending ? "opacity-60" : ""}`}>
       {meta && (
         <span
           aria-hidden
@@ -130,31 +283,32 @@ function Entry({ entry }: { entry: TodoEntry }) {
             {entry.title}
           </label>
 
-          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-            {entry.kind === "custom" && <span>Personal</span>}
-            {meta && (
-              <span className={`chip ${meta.tone} rounded-full px-1.5 py-0.5 text-[11px] font-medium`}>
-                <span aria-hidden>{meta.glyph}</span> {meta.label}
-              </span>
-            )}
-            {entry.board && entry.section ? (
-              <Link
-                href={`/b/${entry.board.slug}/s/${entry.section.id}`}
-                className="hover:text-foreground hover:underline"
-              >
-                {entry.board.name} · {entry.section.name}
-              </Link>
-            ) : (
-              entry.board && <span>{entry.board.name}</span>
-            )}
-            {entry.status && entry.status !== "open" && (
-              <span>
-                {wontFix ? "⊘ " : ""}
-                {STATUS_LABEL[entry.status]}
-              </span>
-            )}
-            {entry.cardGone && <span>The feedback was deleted</span>}
-          </p>
+          {entry.kind === "card" && (
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+              {meta && (
+                <span
+                  className={`chip ${meta.tone} rounded-full px-1.5 py-0.5 text-[11px] font-medium`}
+                >
+                  <span aria-hidden>{meta.glyph}</span> {meta.label}
+                </span>
+              )}
+              {entry.board && entry.section && (
+                <Link
+                  href={`/b/${entry.board.slug}/s/${entry.section.id}`}
+                  className="hover:text-foreground hover:underline"
+                >
+                  {entry.section.name}
+                </Link>
+              )}
+              {entry.status && entry.status !== "open" && (
+                <span>
+                  {wontFix ? "⊘ " : ""}
+                  {STATUS_LABEL[entry.status]}
+                </span>
+              )}
+              {entry.cardGone && <span>The feedback was deleted</span>}
+            </p>
+          )}
           {error && (
             <p className="mt-1 text-xs text-rose-500" role="alert">
               {error}

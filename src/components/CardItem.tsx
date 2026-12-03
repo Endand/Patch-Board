@@ -1,7 +1,12 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { deleteCard, setCardStatus, toggleVote } from "@/app/actions";
+import {
+  deleteCard,
+  setCardStatus,
+  setCardTag,
+  toggleVote,
+} from "@/app/actions";
 import {
   CARD_STATUSES,
   CARD_TYPE_META,
@@ -16,7 +21,7 @@ import { CardEditForm } from "@/components/CardEditForm";
 import { MediaEmbed } from "@/components/MediaEmbed";
 import { StatusTitle } from "@/components/StatusTitle";
 import { TodoButton } from "@/components/TodoButton";
-import { TagChip } from "@/components/TagChip";
+import { TagChip, tagStyle } from "@/components/TagChip";
 
 export function CardItem({
   card,
@@ -26,6 +31,7 @@ export function CardItem({
   todo = null,
   canVote,
   isOwner,
+  canTag = false,
 }: {
   card: Card;
   slug: string;
@@ -35,6 +41,8 @@ export function CardItem({
   todo?: { inList: boolean } | null;
   canVote: boolean;
   isOwner: boolean;
+  /** Admins and contributors can change which tag the card carries. */
+  canTag?: boolean;
 }) {
   const meta = CARD_TYPE_META[card.type];
   const tag = card.tag_id ? tags.find((t) => t.id === card.tag_id) : undefined;
@@ -57,7 +65,10 @@ export function CardItem({
 
   return (
     <article className="relative overflow-hidden rounded-lg border border-edge bg-surface">
-      <span aria-hidden className={`edge ${meta.tone} absolute inset-y-0 left-0 w-1`} />
+      <span
+        aria-hidden
+        className={`edge ${meta.tone} absolute inset-y-0 left-0 w-1`}
+      />
       <div className="py-3 pl-5 pr-3">
         <div className="flex flex-wrap items-center gap-2">
           <span
@@ -66,7 +77,47 @@ export function CardItem({
             <span aria-hidden>{meta.glyph}</span>
             {meta.label}
           </span>
-          {tag && <TagChip name={tag.name} color={tag.color} size="xs" />}
+          {canTag && tags.length > 0 && !editing ? (
+            <label
+              style={tag ? tagStyle(tag.color) : undefined}
+              className={`relative inline-flex items-center rounded-md text-[11px] ${
+                tag
+                  ? "tag-pill"
+                  : "border border-dashed border-edge text-muted hover:text-foreground"
+              }`}
+              title="Change the tag"
+            >
+              <span className="sr-only">Tag</span>
+              {/* Keyed on the tag, so a change made anywhere else shows here. */}
+              <select
+                key={card.tag_id ?? ""}
+                defaultValue={card.tag_id ?? ""}
+                disabled={pending}
+                onChange={(e) =>
+                  start(async () => {
+                    const r = await setCardTag(slug, card.id, e.target.value);
+                    if (!r.ok) setError(r.error);
+                  })
+                }
+                className="cursor-pointer appearance-none bg-transparent py-0.5 pr-4 pl-1.5 outline-none"
+              >
+                <option value="">+ Tag</option>
+                {tags.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    #{t.name}
+                  </option>
+                ))}
+              </select>
+              <span
+                aria-hidden
+                className="pointer-events-none absolute right-1 text-[9px] opacity-60"
+              >
+                ▾
+              </span>
+            </label>
+          ) : (
+            tag && <TagChip name={tag.name} color={tag.color} size="xs" />
+          )}
           {card.status !== "open" && (
             <span className="rounded-full border border-edge px-2 py-0.5 text-[11px] text-muted">
               {STATUS_LABEL[card.status]}
@@ -120,11 +171,11 @@ export function CardItem({
 
         <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted">
           <span>{card.author_name || "Anonymous"}</span>
-          <time dateTime={card.created_at}>
-            {formatDate(card.created_at)}
-          </time>
+          <time dateTime={card.created_at}>{formatDate(card.created_at)}</time>
           {edited && (
-            <span title={`Edited by an admin on ${formatDate(card.updated_at)}`}>
+            <span
+              title={`Edited by an admin on ${formatDate(card.updated_at)}`}
+            >
               edited
             </span>
           )}
@@ -148,12 +199,19 @@ export function CardItem({
           {isOwner && (
             <label className="flex items-center gap-1">
               <span className="sr-only">Status</span>
+              {/* Keyed on the status: the to-do list changes it too, and an
+                  uncontrolled select would keep showing the old one. */}
               <select
+                key={card.status}
                 defaultValue={card.status}
                 disabled={pending}
                 onChange={(e) =>
                   start(async () => {
-                    const r = await setCardStatus(slug, card.id, e.target.value);
+                    const r = await setCardStatus(
+                      slug,
+                      card.id,
+                      e.target.value,
+                    );
                     if (!r.ok) setError(r.error);
                   })
                 }
