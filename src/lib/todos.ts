@@ -267,3 +267,112 @@ export async function boardTeam(board: BoardRow): Promise<TeamMember[]> {
     .map((a) => ({ id: a.id, label: a.label }))
     .sort((a, b) => a.label.localeCompare(b.label));
 }
+
+/**
+ * Everyone this account can hand work to: the admins and contributors of
+ * every board and organization it runs, itself left out. Assigning stays
+ * inside the teams someone already leads.
+ */
+export async function assignablePeople(userId: string): Promise<TeamMember[]> {
+  const col = async (table: string, select: string, column: string, value: string) =>
+    ((await db.from(table).select(select).eq(column, value)).data ?? []) as unknown as Record<string, string>[];
+  const inList = async (table: string, select: string, column: string, values: string[]) =>
+    values.length
+      ? (((await db.from(table).select(select).in(column, values)).data ?? []) as unknown as Record<string, string | null>[])
+      : [];
+
+  // What this account runs: organizations, then boards directly or through them.
+  const [ownedOrgs, adminOrgs, ownedBoards, adminBoards] = await Promise.all([
+    col("organizations", "id", "owner_user_id", userId),
+    col("org_admins", "org_id", "user_id", userId),
+    col("boards", "id", "owner_user_id", userId),
+    col("board_admins", "board_id", "user_id", userId),
+  ]);
+  const runOrgs = [...new Set([...ownedOrgs.map((o) => o.id), ...adminOrgs.map((o) => o.org_id)])];
+  const orgBoards = await inList("boards", "id", "org_id", runOrgs);
+  const boardIds = [
+    ...new Set([
+      ...ownedBoards.map((b) => b.id),
+      ...adminBoards.map((b) => b.board_id),
+      ...orgBoards.map((b) => b.id as string),
+    ]),
+  ];
+  if (boardIds.length === 0 && runOrgs.length === 0) return [];
+
+  // Everyone who works on those boards, including through their organizations.
+  const boards = await inList("boards", "owner_user_id, org_id", "id", boardIds);
+  const orgIds = [
+    ...new Set([...runOrgs, ...boards.map((b) => b.org_id).filter((x): x is string => !!x)]),
+  ];
+  const groups = await Promise.all([
+    inList("board_admins", "user_id", "board_id", boardIds),
+    inList("board_contributors", "user_id", "board_id", boardIds),
+    inList("org_admins", "user_id", "org_id", orgIds),
+    inList("org_contributors", "user_id", "org_id", orgIds),
+    inList("organizations", "owner_user_id", "id", orgIds),
+  ]);
+  const ids = new Set<string>();
+  for (const b of boards) if (b.owner_user_id) ids.add(b.owner_user_id);
+  for (const rows of groups) {
+    for (const r of rows) {
+      const id = r.user_id ?? r.owner_user_id;
+      if (id) ids.add(id);
+    }
+  }
+  ids.delete(userId);
+
+  const people = await accountsById([...ids]);
+  return [...people.values()]
+    .map((a) => ({ id: a.id, label: a.label }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/** Work this account has handed to someone else, to keep track of it. */
+export type HandedOut = {
+  id: string;
+  kind: "card" | "custom";
+  title: string;
+  to: string;
+  done: boolean;
+  createdAt: string;
+};
+
+export async function handedOutBy(userId: string): Promise<HandedOut[]> {
+  const { data } = await db
+    .from("todos")
+    .select("id, kind, user_id, card_id, title, done, created_at")
+    .eq("assigned_by", userId)
+    .neq("user_id", userId)
+    .order("created_at");
+  const rows = (data ?? []) as {
+    id: string;
+    kind: "card" | "custom";
+    user_id: string;
+    card_id: string | null;
+    title: string;
+    done: boolean;
+    created_at: string;
+  }[];
+  if (rows.length === 0) return [];
+
+  const cardIds = rows.map((r) => r.card_id).filter((x): x is string => !!x);
+  const [people, { data: cards }] = await Promise.all([
+    accountsById([...new Set(rows.map((r) => r.user_id))]),
+    cardIds.length
+      ? db.from("cards").select("id, title, status").in("id", cardIds)
+      : Promise.resolve({ data: [] as { id: string; title: string; status: string }[] }),
+  ]);
+  const byId = new Map((cards ?? []).map((c) => [c.id as string, c]));
+  return rows.map((r) => {
+    const card = r.card_id ? byId.get(r.card_id) : undefined;
+    return {
+      id: r.id,
+      kind: r.kind,
+      title: (card?.title as string | undefined) ?? r.title,
+      to: people.get(r.user_id)?.label ?? "an account",
+      // Feedback is done when its card is; a personal entry by its own tick.
+      done: card ? card.status === "fixed" || card.status === "wontfix" : r.done,
+      createdAt: r.created_at,
+    };
+  });
+}

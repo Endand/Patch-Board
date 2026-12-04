@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { currentAccount } from "@/lib/auth";
-import { loadTodos } from "@/lib/todos";
+import { assignablePeople, handedOutBy, loadTodos } from "@/lib/todos";
 import { TodoList } from "./TodoList";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +11,11 @@ export default async function TodoPage() {
   const account = await currentAccount();
   if (!account) redirect("/account/sign-in?next=%2Ftodo");
 
-  const entries = await loadTodos(account.id);
+  const [entries, people, handedOut] = await Promise.all([
+    loadTodos(account.id),
+    assignablePeople(account.id),
+    handedOutBy(account.id),
+  ]);
   const left = entries.filter((e) => !e.done).length;
 
   return (
@@ -25,7 +29,7 @@ export default async function TodoPage() {
         acknowledged, and ticking it off marks it fixed, on the board for
         everyone.
       </p>
-      <TodoList entries={entries} />
+      <TodoList entries={entries} people={people} handedOut={handedOut} />
     </main>
   );
 }

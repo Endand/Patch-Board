@@ -11,9 +11,11 @@ import {
   useTransition,
 } from "react";
 import { CARD_TYPE_META, STATUS_LABEL } from "@/lib/cards";
-import type { TodoEntry } from "@/lib/todos";
+import type { HandedOut, TeamMember, TodoEntry } from "@/lib/todos";
+import { OptimisticRow, useHideRow } from "@/components/OptimisticRow";
 import {
   addCustomTodo,
+  cancelAssigned,
   removeTodo,
   setTodoDone,
   type TodoResult,
@@ -114,7 +116,17 @@ function groupFeedback(entries: TodoEntry[]): OrgGroup[] {
   );
 }
 
-export function TodoList({ entries: saved }: { entries: TodoEntry[] }) {
+export function TodoList({
+  entries: saved,
+  people = [],
+  handedOut = [],
+}: {
+  entries: TodoEntry[];
+  /** Who this person can hand work to: people on boards they run. */
+  people?: TeamMember[];
+  /** What they have handed to others, to keep track of it. */
+  handedOut?: HandedOut[];
+}) {
   const [entries, apply] = useOptimistic(saved, applyChange);
   const [failure, setFailure] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -165,6 +177,23 @@ export function TodoList({ entries: saved }: { entries: TodoEntry[] }) {
                 placeholder="Add something of your own, e.g. Record new jab footage"
                 className="min-w-0 flex-1 rounded border border-edge bg-background px-3 py-2 text-sm outline-none focus:border-edge-strong"
               />
+              {people.length > 0 && (
+                <label className="flex items-center gap-1.5 text-sm text-muted">
+                  For
+                  <select
+                    name="for"
+                    defaultValue=""
+                    className="rounded border border-edge bg-background px-2 py-2 text-sm text-foreground"
+                  >
+                    <option value="">Me</option>
+                    {people.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <button
                 type="submit"
                 disabled={pending}
@@ -177,10 +206,17 @@ export function TodoList({ entries: saved }: { entries: TodoEntry[] }) {
                   {state.error}
                 </p>
               )}
+              {state?.ok && state.message && (
+                <p className="w-full text-sm text-muted" role="status">
+                  {state.message}
+                </p>
+              )}
             </form>
             {personal.length === 0 ? (
               <p className="px-4 py-3 text-sm text-muted">
-                Notes to yourself that are not tied to any feedback.
+                {people.length > 0
+                  ? "Notes to yourself, or work for someone on your boards, that is not tied to any feedback."
+                  : "Notes to yourself that are not tied to any feedback."}
               </p>
             ) : (
               <EntryList entries={personal} />
@@ -211,6 +247,25 @@ export function TodoList({ entries: saved }: { entries: TodoEntry[] }) {
               </div>
             </section>
           ))
+        )}
+
+        {handedOut.length > 0 && (
+          <section>
+            <GroupHeading
+              title="Assigned to others"
+              count={handedOut.filter((h) => !h.done).length}
+            />
+            <ul className="panel divide-y divide-edge overflow-hidden">
+              {handedOut.map((h) => (
+                <OptimisticRow
+                  key={h.id}
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm"
+                >
+                  <HandedOutRow item={h} />
+                </OptimisticRow>
+              ))}
+            </ul>
+          </section>
         )}
       </div>
     </ListActions.Provider>
@@ -368,6 +423,11 @@ function Entry({ entry }: { entry: TodoEntry }) {
               )}
             </p>
           )}
+          {entry.kind === "custom" && entry.assignedBy && (
+            <p className="mt-1 text-xs text-accent">
+              Assigned by {entry.assignedBy}
+            </p>
+          )}
         </div>
         <button
           type="button"
@@ -390,5 +450,51 @@ function Entry({ entry }: { entry: TodoEntry }) {
         </button>
       </div>
     </li>
+  );
+}
+
+/** Something this person handed to someone else, with how it is going. */
+function HandedOutRow({ item }: { item: HandedOut }) {
+  const hideRow = useHideRow();
+  const [error, setError] = useState<string | null>(null);
+  const [, start] = useTransition();
+
+  return (
+    <>
+      <span
+        aria-hidden
+        className={item.done ? "text-accent" : "text-muted"}
+        title={item.done ? "Done" : "Not done yet"}
+      >
+        {item.done ? "✓" : "○"}
+      </span>
+      <span
+        className={`min-w-0 flex-1 break-words ${item.done ? "text-muted line-through" : "font-medium"}`}
+      >
+        {item.title}
+      </span>
+      <span className="text-xs text-muted">{item.to}</span>
+      {item.kind === "custom" ? (
+        <button
+          type="button"
+          onClick={() =>
+            start(async () => {
+              hideRow();
+              const r = await cancelAssigned(item.id);
+              setError(r.ok ? null : r.error);
+            })
+          }
+          title="Take it off their list"
+          className="text-xs text-muted hover:text-rose-500"
+        >
+          Take back
+        </button>
+      ) : (
+        <span className="text-xs text-muted" title="Feedback is taken back from its board with Release">
+          Feedback
+        </span>
+      )}
+      {error && <span className="w-full text-xs text-rose-500">{error}</span>}
+    </>
   );
 }

@@ -5,6 +5,7 @@ import { db } from "@/lib/supabase";
 import { currentAccount } from "@/lib/auth";
 import { canTakeOn, loadBoard, type BoardRow } from "@/lib/access";
 import { logActivity, quote } from "@/lib/activity";
+import { assignablePeople } from "@/lib/todos";
 
 export type TodoResult =
   { ok: true; message?: string } | { ok: false; error: string };
@@ -129,10 +130,51 @@ export async function addCustomTodo(
   if (title.length > 300)
     return { ok: false, error: "Keep it under 300 characters" };
 
-  const { error } = await db
-    .from("todos")
-    .insert({ user_id: account.id, kind: "custom", title });
+  // Someone else's list, when an admin hands it to one of their people.
+  const forId = String(formData.get("for") ?? "").trim();
+  let to: { id: string; label: string } | null = null;
+  if (forId && forId !== account.id) {
+    to = (await assignablePeople(account.id)).find((p) => p.id === forId) ?? null;
+    if (!to) {
+      return {
+        ok: false,
+        error: "You can only assign to people on boards or organizations you run",
+      };
+    }
+  }
+
+  const { error } = await db.from("todos").insert({
+    user_id: to?.id ?? account.id,
+    kind: "custom",
+    title,
+    assigned_by: to ? account.id : null,
+  });
   if (error) return { ok: false, error: "Could not add that" };
+  if (to) {
+    refresh();
+    return { ok: true, message: `Assigned to ${to.label}.` };
+  }
+
+  refresh();
+  return { ok: true };
+}
+
+/**
+ * Take back a personal entry you gave someone. Feedback you assigned is taken
+ * back from the board instead, where releasing it also reopens it.
+ */
+export async function cancelAssigned(todoId: string): Promise<TodoResult> {
+  const account = await currentAccount();
+  if (!account) return { ok: false, error: "Sign in first" };
+
+  const { data } = await db
+    .from("todos")
+    .delete()
+    .eq("id", todoId)
+    .eq("assigned_by", account.id)
+    .eq("kind", "custom")
+    .select("id");
+  if (!data?.length) return { ok: false, error: "Not something you assigned" };
 
   refresh();
   return { ok: true };
