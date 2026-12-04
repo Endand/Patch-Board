@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { releaseCard } from "@/app/actions";
 import type { CardStatus } from "@/lib/cards";
 
-type Taker = { label: string; days: number; you: boolean };
+type Taker = { id: string; label: string; days: number; you: boolean };
 
 /** Past this, work that is still not done is shown as stalled. */
 const STALLED_DAYS = 14;

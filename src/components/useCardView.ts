@@ -3,7 +3,7 @@
 import { useOptimistic } from "react";
 import type { CardStatus } from "@/lib/cards";
 
-export type Taker = { label: string; days: number; you: boolean };
+export type Taker = { id: string; label: string; days: number; you: boolean };
 
 type CardView = {
   status: CardStatus;
@@ -15,6 +15,7 @@ type CardView = {
 
 export type CardChange =
   | { take: true }
+  | { assign: { id: string; label: string } }
   | { release: true }
   | { remove: true }
   | { status: CardStatus }
@@ -42,7 +43,18 @@ export function useCardView(card: {
           inTodo: true,
           takers: view.takers.some((t) => t.you)
             ? view.takers
-            : [...view.takers, { label: "you", days: 0, you: true }],
+            : [...view.takers, { id: "", label: "you", days: 0, you: true }],
+        };
+      }
+      if ("assign" in change) {
+        // Handing it to someone marks it acknowledged too.
+        return {
+          ...view,
+          status: "acknowledged",
+          takers: [
+            ...view.takers,
+            { ...change.assign, days: 0, you: false },
+          ],
         };
       }
       if ("release" in change) {

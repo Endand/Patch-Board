@@ -34,6 +34,7 @@ export function SectionCards({
   isOwner,
   canTag = false,
   takers = {},
+  team = [],
   tags = [],
   todoIds = null,
   viewKey,
@@ -45,7 +46,9 @@ export function SectionCards({
   isOwner: boolean;
   canTag?: boolean;
   /** Who has each card on their to-do list, by card id. */
-  takers?: Record<string, { label: string; days: number; you: boolean }[]>;
+  takers?: Record<string, { id: string; label: string; days: number; you: boolean }[]>;
+  /** Who admins can assign cards to; empty for everyone else. */
+  team?: { id: string; label: string }[];
   tags?: BoardTag[];
   /** Cards on the viewer's to-do list; null when they cannot keep one here. */
   todoIds?: string[] | null;
@@ -255,6 +258,7 @@ export function SectionCards({
               isOwner={isOwner}
               canTag={canTag}
               takers={takers[card.id]}
+              team={team}
             />
           ))}
         </div>

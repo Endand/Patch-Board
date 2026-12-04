@@ -17,7 +17,7 @@ import {
   setSectionHidden,
 } from "./sections";
 import { ClearFeedback } from "./ClearFeedback";
-import { takersFor, todoCardIds } from "@/lib/todos";
+import { boardTeam, takersFor, todoCardIds } from "@/lib/todos";
 import { TagManager } from "@/components/TagManager";
 import { addTag } from "@/app/tags/actions";
 import { tagsForBoard } from "@/lib/tags";
@@ -362,6 +362,7 @@ export default async function SettingsPage({
               tags={boardTags}
               todoIds={me ? await todoCardIds(me.id, board.id) : null}
               takers={await takersFor(board.id, me?.id ?? null)}
+              team={await boardTeam(board)}
             />
           </section>
           <section className="panel p-5">

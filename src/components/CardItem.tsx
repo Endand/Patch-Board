@@ -22,6 +22,7 @@ import { CardEditForm } from "@/components/CardEditForm";
 import { MediaEmbed } from "@/components/MediaEmbed";
 import { StatusTitle } from "@/components/StatusTitle";
 import { TodoButton } from "@/components/TodoButton";
+import { AssignCard, type TeamMember } from "@/components/AssignCard";
 import { useCardView } from "@/components/useCardView";
 import { TakenBy } from "@/components/TakenBy";
 import { TagChip, tagStyle } from "@/components/TagChip";
@@ -36,6 +37,7 @@ export function CardItem({
   isOwner,
   canTag = false,
   takers = [],
+  team = [],
 }: {
   card: Card;
   slug: string;
@@ -48,7 +50,9 @@ export function CardItem({
   /** Admins and contributors can change which tag the card carries. */
   canTag?: boolean;
   /** Who has it on their to-do list, shown to admins and contributors. */
-  takers?: { label: string; days: number; you: boolean }[];
+  takers?: { id: string; label: string; days: number; you: boolean }[];
+  /** Who an admin can assign it to; empty for everyone else. */
+  team?: TeamMember[];
 }) {
   const meta = CARD_TYPE_META[card.type];
   const key = useClientKey();
@@ -216,7 +220,18 @@ export function CardItem({
           )}
 
           {todo && !editing && (
-            <span className="ml-auto">
+            <span className="ml-auto flex items-center gap-3">
+              {isOwner && (
+                <AssignCard
+                  slug={slug}
+                  cardId={card.id}
+                  team={team.filter(
+                    (m) => !view.takers.some((t) => t.id === m.id),
+                  )}
+                  onAssign={(member) => change({ assign: member })}
+                  onError={setError}
+                />
+              )}
               <TodoButton
                 slug={slug}
                 cardId={card.id}

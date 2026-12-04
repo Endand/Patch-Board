@@ -361,6 +361,11 @@ function Entry({ entry }: { entry: TodoEntry }) {
                 </span>
               )}
               {entry.cardGone && <span>The feedback was deleted</span>}
+              {entry.assignedBy && (
+                <span className="text-accent">
+                  Assigned by {entry.assignedBy}
+                </span>
+              )}
             </p>
           )}
         </div>

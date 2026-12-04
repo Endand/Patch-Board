@@ -530,6 +530,67 @@ export async function releaseCard(
   return { ok: true };
 }
 
+/**
+ * Put a card on someone else's to-do list. Admins only, and only to people
+ * who could take it on themselves: the board's admins and contributors.
+ */
+export async function assignCard(
+  slug: string,
+  cardId: string,
+  userId: string,
+): Promise<ActionResult> {
+  const auth = await authorize(slug, "owner");
+  if (!auth.ok) return auth;
+
+  const [{ data: card }, allowed, account, people] = await Promise.all([
+    db
+      .from("cards")
+      .select("id, title, status")
+      .eq("id", cardId)
+      .eq("board_id", auth.board.id)
+      .maybeSingle<{ id: string; title: string; status: CardStatus }>(),
+    canTakeOn(auth.board, userId),
+    currentAccount(),
+    accountsById([userId]),
+  ]);
+  if (!card) return { ok: false, error: "Card not found" };
+  if (!allowed) {
+    return {
+      ok: false,
+      error: "They are no longer an admin or contributor on this board",
+    };
+  }
+
+  const { error } = await db.from("todos").insert({
+    user_id: userId,
+    kind: "card",
+    card_id: card.id,
+    board_id: auth.board.id,
+    title: card.title,
+    assigned_by: account?.id ?? null,
+  });
+  // The unique index refuses a second copy.
+  if (error) return { ok: false, error: "Already on their to-do list" };
+
+  // Handing it to someone marks it acknowledged, as taking it on does.
+  if (card.status !== "acknowledged") {
+    await db.from("cards").update({ status: "acknowledged" }).eq("id", card.id);
+  }
+
+  const who = people.get(userId)?.label ?? "an account";
+  await logActivity({
+    boardId: auth.board.id,
+    cardId,
+    action: "todo.assign",
+    summary:
+      account?.id === userId
+        ? `Took on ${quote(card.title)}`
+        : `Assigned ${quote(card.title)} to ${who}`,
+  });
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
 export async function toggleVote(
   slug: string,
   cardId: string,

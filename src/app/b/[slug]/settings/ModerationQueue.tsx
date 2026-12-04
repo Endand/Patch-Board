@@ -14,6 +14,7 @@ import {
 } from "@/lib/cards";
 import { CardEditForm } from "@/components/CardEditForm";
 import { TodoButton } from "@/components/TodoButton";
+import { AssignCard, type TeamMember } from "@/components/AssignCard";
 import { useCardView } from "@/components/useCardView";
 import { TakenBy } from "@/components/TakenBy";
 import { TagChip } from "@/components/TagChip";
@@ -26,6 +27,7 @@ export function ModerationQueue({
   tags = [],
   todoIds = null,
   takers = {},
+  team = [],
 }: {
   slug: string;
   cards: Card[];
@@ -33,7 +35,9 @@ export function ModerationQueue({
   sectionNames: Record<string, string>;
   tags?: BoardTag[];
   todoIds?: string[] | null;
-  takers?: Record<string, { label: string; days: number; you: boolean }[]>;
+  takers?: Record<string, { id: string; label: string; days: number; you: boolean }[]>;
+  /** Who cards can be assigned to. */
+  team?: TeamMember[];
 }) {
   if (cards.length === 0) {
     return <p className="text-sm text-muted">Nothing posted yet.</p>;
@@ -50,6 +54,7 @@ export function ModerationQueue({
           tags={tags}
           inTodo={todoIds ? todoIds.includes(card.id) : null}
           takers={takers[card.id] ?? []}
+          team={team}
           sectionName={sectionNames[card.section_id] ?? "Unknown section"}
         />
       ))}
@@ -65,6 +70,7 @@ function Row({
   inTodo,
   sectionName,
   takers,
+  team,
 }: {
   card: Card;
   slug: string;
@@ -73,7 +79,8 @@ function Row({
   /** Null when the viewer has no to-do list. */
   inTodo: boolean | null;
   sectionName: string;
-  takers: { label: string; days: number; you: boolean }[];
+  takers: { id: string; label: string; days: number; you: boolean }[];
+  team: TeamMember[];
 }) {
   const tag = card.tag_id ? tags.find((t) => t.id === card.tag_id) : undefined;
   const meta = CARD_TYPE_META[card.type];
@@ -147,6 +154,20 @@ function Row({
             onRelease={() => change({ release: true })}
             onError={setError}
           />
+        )}
+
+        {!editing && (
+          <span className={inTodo === null ? "ml-auto" : undefined}>
+            <AssignCard
+              slug={slug}
+              cardId={card.id}
+              team={team.filter(
+                (m) => !view.takers.some((t) => t.id === m.id),
+              )}
+              onAssign={(member) => change({ assign: member })}
+              onError={setError}
+            />
+          </span>
         )}
 
         {inTodo !== null && !editing && (

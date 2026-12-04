@@ -13,7 +13,7 @@ import type { Card, Section } from "@/lib/cards";
 import { CardComposer } from "@/components/CardComposer";
 import { SectionCards } from "@/components/SectionCards";
 import { currentAccount } from "@/lib/auth";
-import { takersFor, todoCardIds } from "@/lib/todos";
+import { boardTeam, takersFor, todoCardIds } from "@/lib/todos";
 import { tagsForBoard } from "@/lib/tags";
 import { PasswordGate } from "@/components/PasswordGate";
 import { ClearSection } from "@/components/ClearSection";
@@ -156,6 +156,7 @@ export default async function SectionPage({
               : {}
           }
           todoIds={todoIds}
+          team={isOwner(grant) ? await boardTeam(board) : []}
         />
       )}
     </main>
