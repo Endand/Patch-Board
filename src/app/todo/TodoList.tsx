@@ -11,7 +11,13 @@ import {
   useTransition,
 } from "react";
 import { CARD_TYPE_META, STATUS_LABEL } from "@/lib/cards";
-import type { HandedOut, TeamMember, TodoEntry } from "@/lib/todos";
+import type {
+  FilingBoard,
+  HandedOut,
+  TeamMember,
+  TodoEntry,
+} from "@/lib/todos";
+import { fileTodo } from "./actions";
 import { OptimisticRow, useHideRow } from "@/components/OptimisticRow";
 import {
   addCustomTodo,
@@ -37,7 +43,10 @@ type OrgGroup = {
 
 const left = (entries: TodoEntry[]) => entries.filter((e) => !e.done).length;
 
-type ListChange = { id: string; done: boolean } | { id: string; remove: true };
+type ListChange =
+  | { id: string; done: boolean }
+  | { id: string; remove: true }
+  | { id: string; board: FilingBoard | null };
 
 /**
  * Ticking or removing an entry shows at once, counts included. If the server
@@ -47,10 +56,24 @@ type ListChange = { id: string; done: boolean } | { id: string; remove: true };
 const ListActions = createContext<{
   apply: (change: ListChange) => void;
   fail: (error: string) => void;
-}>({ apply: () => {}, fail: () => {} });
+  /** Boards a personal entry can be filed under. */
+  boards: FilingBoard[];
+}>({ apply: () => {}, fail: () => {}, boards: [] });
 
 function applyChange(list: TodoEntry[], change: ListChange): TodoEntry[] {
   if ("remove" in change) return list.filter((e) => e.id !== change.id);
+  if ("board" in change) {
+    const b = change.board;
+    return list.map((e) =>
+      e.id !== change.id
+        ? e
+        : {
+            ...e,
+            boardId: b?.id ?? null,
+            board: b ? { slug: b.slug, name: b.name, org: b.org } : null,
+          },
+    );
+  }
   return list.map((e) =>
     e.id !== change.id
       ? e
@@ -120,8 +143,11 @@ export function TodoList({
   entries: saved,
   people = [],
   handedOut = [],
+  boards = [],
 }: {
   entries: TodoEntry[];
+  /** Boards this person works on, for filing personal entries under. */
+  boards?: FilingBoard[];
   /** Who this person can hand work to: people on boards they run. */
   people?: TeamMember[];
   /** What they have handed to others, to keep track of it. */
@@ -139,12 +165,15 @@ export function TodoList({
     null,
   );
 
-  const personal = entries.filter((e) => e.kind === "custom");
-  const orgs = groupFeedback(entries.filter((e) => e.kind === "card"));
+  // Personal entries filed under a board sit in that board's list instead.
+  const personal = entries.filter((e) => e.kind === "custom" && !e.board);
+  const orgs = groupFeedback(
+    entries.filter((e) => e.kind === "card" || e.board),
+  );
   const anyOrg = orgs.some((o) => o.name !== null);
 
   return (
-    <ListActions.Provider value={{ apply, fail: setFailure }}>
+    <ListActions.Provider value={{ apply, fail: setFailure, boards }}>
       <div className="space-y-10">
         {failure && (
           <p
@@ -177,6 +206,17 @@ export function TodoList({
                 placeholder="Add something of your own, e.g. Record new jab footage"
                 className="min-w-0 flex-1 rounded border border-edge bg-background px-3 py-2 text-sm outline-none focus:border-edge-strong"
               />
+              {boards.length > 0 && (
+                <label className="flex items-center gap-1.5 text-sm text-muted">
+                  In
+                  <BoardSelect
+                    name="board"
+                    boards={boards}
+                    defaultValue=""
+                    className="rounded border border-edge bg-background px-2 py-2 text-sm text-foreground"
+                  />
+                </label>
+              )}
               {people.length > 0 && (
                 <label className="flex items-center gap-1.5 text-sm text-muted">
                   For
@@ -351,7 +391,7 @@ function EntryList({ entries }: { entries: TodoEntry[] }) {
 }
 
 function Entry({ entry }: { entry: TodoEntry }) {
-  const { apply, fail } = useContext(ListActions);
+  const { apply, fail, boards } = useContext(ListActions);
   const [, start] = useTransition();
   const meta = entry.card ? CARD_TYPE_META[entry.card.type] : null;
   const wontFix = entry.status === "wontfix";
@@ -423,11 +463,40 @@ function Entry({ entry }: { entry: TodoEntry }) {
               )}
             </p>
           )}
-          {entry.kind === "custom" && entry.assignedBy && (
-            <p className="mt-1 text-xs text-accent">
-              Assigned by {entry.assignedBy}
-            </p>
-          )}
+          {entry.kind === "custom" &&
+            (entry.assignedBy || boards.length > 0) && (
+              <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+                {entry.assignedBy && (
+                  <span className="text-accent">
+                    Assigned by {entry.assignedBy}
+                  </span>
+                )}
+                {boards.length > 0 && (
+                  <label className="inline-flex items-center gap-1">
+                    <span>{entry.board ? "In" : "Move to"}</span>
+                    {/* Keyed on where it is, so a move shows here at once. */}
+                    <BoardSelect
+                      key={entry.boardId ?? ""}
+                      boards={boards}
+                      defaultValue={entry.boardId ?? ""}
+                      onChange={(boardId) =>
+                        start(async () => {
+                          fail("");
+                          apply({
+                            id: entry.id,
+                            board:
+                              boards.find((b) => b.id === boardId) ?? null,
+                          });
+                          const r = await fileTodo(entry.id, boardId || null);
+                          if (!r.ok) fail(r.error);
+                        })
+                      }
+                      className="cursor-pointer rounded border border-transparent bg-transparent py-0.5 hover:border-edge hover:text-foreground"
+                    />
+                  </label>
+                )}
+              </p>
+            )}
         </div>
         <button
           type="button"
@@ -496,5 +565,55 @@ function HandedOutRow({ item }: { item: HandedOut }) {
       )}
       {error && <span className="w-full text-xs text-rose-500">{error}</span>}
     </>
+  );
+}
+
+/** Personal, or one of the boards someone works on, grouped by organization. */
+function BoardSelect({
+  boards,
+  name,
+  defaultValue,
+  onChange,
+  className,
+}: {
+  boards: FilingBoard[];
+  name?: string;
+  defaultValue: string;
+  onChange?: (boardId: string) => void;
+  className?: string;
+}) {
+  const groups = new Map<string, FilingBoard[]>();
+  for (const b of boards) {
+    const key = b.org?.name ?? "";
+    groups.set(key, [...(groups.get(key) ?? []), b]);
+  }
+  const anyOrg = boards.some((b) => b.org);
+
+  return (
+    <select
+      name={name}
+      defaultValue={defaultValue}
+      onChange={onChange && ((e) => onChange(e.target.value))}
+      className={className}
+    >
+      <option value="">Personal</option>
+      {[...groups].map(([org, list]) =>
+        anyOrg ? (
+          <optgroup key={org} label={org || "Other boards"}>
+            {list.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </optgroup>
+        ) : (
+          list.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.name}
+            </option>
+          ))
+        ),
+      )}
+    </select>
   );
 }

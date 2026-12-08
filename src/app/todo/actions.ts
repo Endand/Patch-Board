@@ -5,7 +5,7 @@ import { db } from "@/lib/supabase";
 import { currentAccount } from "@/lib/auth";
 import { canTakeOn, loadBoard, type BoardRow } from "@/lib/access";
 import { logActivity, quote } from "@/lib/activity";
-import { assignablePeople } from "@/lib/todos";
+import { assignablePeople, workableBoards } from "@/lib/todos";
 
 export type TodoResult =
   { ok: true; message?: string } | { ok: false; error: string };
@@ -22,6 +22,15 @@ export type TodoResult =
  * Each step checks the person still admins or contributes to the board the
  * card is on, rather than trusting whatever was true when they added it.
  */
+
+async function boardById(boardId: string): Promise<BoardRow | null> {
+  const { data } = await db
+    .from("boards")
+    .select("slug")
+    .eq("id", boardId)
+    .maybeSingle<{ slug: string }>();
+  return data ? loadBoard(data.slug) : null;
+}
 
 async function workableBoard(
   boardId: string,
@@ -143,10 +152,28 @@ export async function addCustomTodo(
     }
   }
 
+  // Filed under a board instead of Personal: one the writer works on, and,
+  // when it is for someone else, one they work on too.
+  const boardId = String(formData.get("board") ?? "").trim() || null;
+  if (boardId) {
+    const mine = (await workableBoards(account.id)).some((b) => b.id === boardId);
+    const board = mine ? await boardById(boardId) : null;
+    if (!board) {
+      return { ok: false, error: "You can only file it under a board you work on" };
+    }
+    if (to && !(await canTakeOn(board, to.id))) {
+      return {
+        ok: false,
+        error: `${to.label} does not work on ${board.name}, so it cannot be filed there for them`,
+      };
+    }
+  }
+
   const { error } = await db.from("todos").insert({
     user_id: to?.id ?? account.id,
     kind: "custom",
     title,
+    board_id: boardId,
     assigned_by: to ? account.id : null,
   });
   if (error) return { ok: false, error: "Could not add that" };
@@ -176,6 +203,30 @@ export async function cancelAssigned(todoId: string): Promise<TodoResult> {
     .select("id");
   if (!data?.length) return { ok: false, error: "Not something you assigned" };
 
+  refresh();
+  return { ok: true };
+}
+
+/**
+ * File one of your own personal entries under a board you work on, or back
+ * under Personal.
+ */
+export async function fileTodo(
+  todoId: string,
+  boardId: string | null,
+): Promise<TodoResult> {
+  const account = await currentAccount();
+  if (!account) return { ok: false, error: "Sign in first" };
+
+  const entry = await ownEntry(todoId, account.id);
+  if (!entry || entry.kind !== "custom") {
+    return { ok: false, error: "Only your own personal entries can be moved" };
+  }
+  if (boardId && !(await workableBoards(account.id)).some((b) => b.id === boardId)) {
+    return { ok: false, error: "You can only file it under a board you work on" };
+  }
+
+  await db.from("todos").update({ board_id: boardId }).eq("id", entry.id);
   refresh();
   return { ok: true };
 }

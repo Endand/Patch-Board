@@ -36,6 +36,8 @@ export type TodoEntry = {
   section: { id: string; name: string } | null;
   /** Feedback that was deleted after it was added. */
   cardGone: boolean;
+  /** The board it is filed under, for personal entries too. */
+  boardId: string | null;
   /** The admin who put it on this list, when it was not taken on by choice. */
   assignedBy: string | null;
 };
@@ -133,6 +135,7 @@ export async function loadTodos(userId: string): Promise<TodoEntry[]> {
         ? { id: section.id as string, name: section.name as string }
         : null,
       cardGone: r.kind === "card" && !card,
+      boardId: board ? (board.id as string) : null,
       assignedBy:
         r.assigned_by && r.assigned_by !== userId
           ? (assigners.get(r.assigned_by)?.label ?? "an admin")
@@ -375,4 +378,88 @@ export async function handedOutBy(userId: string): Promise<HandedOut[]> {
       createdAt: r.created_at,
     };
   });
+}
+
+/** A board someone can file their own to-do entries under. */
+export type FilingBoard = {
+  id: string;
+  slug: string;
+  name: string;
+  org: { slug: string; name: string } | null;
+};
+
+/**
+ * The boards this account works on, as admin or contributor, directly or
+ * through an organization: the places a personal entry can be filed under.
+ */
+export async function workableBoards(userId: string): Promise<FilingBoard[]> {
+  const col = async (table: string, select: string, column: string) =>
+    ((await db.from(table).select(select).eq(column, userId)).data ??
+      []) as unknown as Record<string, string>[];
+
+  const [ownedOrgs, adminOrgs, contribOrgs, ownedBoards, adminBoards, contribBoards] =
+    await Promise.all([
+      col("organizations", "id", "owner_user_id"),
+      col("org_admins", "org_id", "user_id"),
+      col("org_contributors", "org_id", "user_id"),
+      col("boards", "id", "owner_user_id"),
+      col("board_admins", "board_id", "user_id"),
+      col("board_contributors", "board_id", "user_id"),
+    ]);
+  const orgIds = [
+    ...new Set([
+      ...ownedOrgs.map((o) => o.id),
+      ...adminOrgs.map((o) => o.org_id),
+      ...contribOrgs.map((o) => o.org_id),
+    ]),
+  ];
+  const boardIds = [
+    ...new Set([
+      ...ownedBoards.map((b) => b.id),
+      ...adminBoards.map((b) => b.board_id),
+      ...contribBoards.map((b) => b.board_id),
+    ]),
+  ];
+
+  const select = "id, slug, name, org_id";
+  const [{ data: direct }, { data: viaOrg }] = await Promise.all([
+    boardIds.length
+      ? db.from("boards").select(select).in("id", boardIds)
+      : Promise.resolve({ data: [] }),
+    orgIds.length
+      ? db.from("boards").select(select).in("org_id", orgIds)
+      : Promise.resolve({ data: [] }),
+  ]);
+  const boards = new Map(
+    [...(direct ?? []), ...(viaOrg ?? [])].map((b) => [b.id as string, b]),
+  );
+  const allOrgIds = [
+    ...new Set(
+      [...boards.values()]
+        .map((b) => b.org_id as string | null)
+        .filter((x): x is string => !!x),
+    ),
+  ];
+  const { data: orgRows } = allOrgIds.length
+    ? await db.from("organizations").select("id, slug, name").in("id", allOrgIds)
+    : { data: [] };
+  const orgs = new Map(
+    (orgRows ?? []).map((o) => [
+      o.id as string,
+      { slug: o.slug as string, name: o.name as string },
+    ]),
+  );
+
+  return [...boards.values()]
+    .map((b) => ({
+      id: b.id as string,
+      slug: b.slug as string,
+      name: b.name as string,
+      org: orgs.get(b.org_id as string) ?? null,
+    }))
+    .sort(
+      (a, b) =>
+        (a.org?.name ?? "￿").localeCompare(b.org?.name ?? "￿") ||
+        a.name.localeCompare(b.name),
+    );
 }

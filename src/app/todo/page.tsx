@@ -1,6 +1,11 @@
 import { redirect } from "next/navigation";
 import { currentAccount } from "@/lib/auth";
-import { assignablePeople, handedOutBy, loadTodos } from "@/lib/todos";
+import {
+  assignablePeople,
+  handedOutBy,
+  loadTodos,
+  workableBoards,
+} from "@/lib/todos";
 import { TodoList } from "./TodoList";
 
 export const dynamic = "force-dynamic";
@@ -11,10 +16,11 @@ export default async function TodoPage() {
   const account = await currentAccount();
   if (!account) redirect("/account/sign-in?next=%2Ftodo");
 
-  const [entries, people, handedOut] = await Promise.all([
+  const [entries, people, handedOut, boards] = await Promise.all([
     loadTodos(account.id),
     assignablePeople(account.id),
     handedOutBy(account.id),
+    workableBoards(account.id),
   ]);
   const left = entries.filter((e) => !e.done).length;
 
@@ -29,7 +35,12 @@ export default async function TodoPage() {
         acknowledged, and ticking it off marks it fixed, on the board for
         everyone.
       </p>
-      <TodoList entries={entries} people={people} handedOut={handedOut} />
+      <TodoList
+        entries={entries}
+        people={people}
+        handedOut={handedOut}
+        boards={boards}
+      />
     </main>
   );
 }
