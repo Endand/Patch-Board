@@ -23,6 +23,7 @@ import {
   addCustomTodo,
   cancelAssigned,
   removeTodo,
+  reorderTodos,
   setTodoDone,
   type TodoResult,
 } from "./actions";
@@ -46,7 +47,16 @@ const left = (entries: TodoEntry[]) => entries.filter((e) => !e.done).length;
 type ListChange =
   | { id: string; done: boolean }
   | { id: string; remove: true }
-  | { id: string; board: FilingBoard | null };
+  | { id: string; board: FilingBoard | null }
+  | { reorder: string[] };
+
+/** The owner's order first, anything never placed after it, oldest first. */
+function byQueue(a: TodoEntry, b: TodoEntry): number {
+  const pa = a.position ?? Infinity;
+  const pb = b.position ?? Infinity;
+  if (pa !== pb) return pa < pb ? -1 : 1;
+  return a.createdAt.localeCompare(b.createdAt);
+}
 
 /**
  * Ticking or removing an entry shows at once, counts included. If the server
@@ -61,6 +71,12 @@ const ListActions = createContext<{
 }>({ apply: () => {}, fail: () => {}, boards: [] });
 
 function applyChange(list: TodoEntry[], change: ListChange): TodoEntry[] {
+  if ("reorder" in change) {
+    const place = new Map(change.reorder.map((id, i) => [id, i]));
+    return list
+      .map((e) => (place.has(e.id) ? { ...e, position: place.get(e.id)! } : e))
+      .sort(byQueue);
+  }
   if ("remove" in change) return list.filter((e) => e.id !== change.id);
   if ("board" in change) {
     const b = change.board;
@@ -373,24 +389,126 @@ function BoardList({ board }: { board: BoardGroup }) {
             </span>{" "}
             Done {done.length}
           </summary>
-          <EntryList entries={done} />
+          <EntryList entries={done} sortable={false} />
         </details>
       )}
     </div>
   );
 }
 
-function EntryList({ entries }: { entries: TodoEntry[] }) {
+/**
+ * One list, in the order its owner chose. Entries are dragged by their grip,
+ * moved with the arrow keys while the grip has focus, or with the arrows
+ * shown on small screens. The new order shows at once.
+ */
+function EntryList({
+  entries,
+  sortable = true,
+}: {
+  entries: TodoEntry[];
+  sortable?: boolean;
+}) {
+  const { apply, fail } = useContext(ListActions);
+  const [, start] = useTransition();
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [over, setOver] = useState<number | null>(null);
+  const canSort = sortable && entries.length > 1;
+
+  const moveTo = (id: string, to: number) => {
+    const ids = entries.map((e) => e.id);
+    const from = ids.indexOf(id);
+    if (from < 0) return;
+    const target = Math.max(0, Math.min(ids.length - 1, to));
+    if (target === from) return;
+    ids.splice(from, 1);
+    ids.splice(target, 0, id);
+    start(async () => {
+      fail("");
+      apply({ reorder: ids });
+      const r = await reorderTodos(ids);
+      if (!r.ok) fail(r.error);
+    });
+  };
+
   return (
-    <ul className="divide-y divide-edge">
-      {entries.map((e) => (
-        <Entry key={e.id} entry={e} />
+    <ul className="divide-y divide-edge" onDragLeave={() => setOver(null)}>
+      {entries.map((e, i) => (
+        <Entry
+          key={e.id}
+          entry={e}
+          sort={
+            canSort
+              ? {
+                  first: i === 0,
+                  last: i === entries.length - 1,
+                  dragging: dragging === e.id,
+                  // A line above the row it would land before.
+                  over: over === i && dragging !== null && dragging !== e.id,
+                  move: (by) => moveTo(e.id, i + by),
+                  dragStart: () => setDragging(e.id),
+                  dragEnd: () => {
+                    setDragging(null);
+                    setOver(null);
+                  },
+                  dragOver: () => setOver(i),
+                  drop: () => {
+                    if (dragging) {
+                      const from = entries.findIndex((x) => x.id === dragging);
+                      // Dropping on a row below lands just above it.
+                      moveTo(dragging, from < i ? i - 1 : i);
+                    }
+                    setDragging(null);
+                    setOver(null);
+                  },
+                }
+              : null
+          }
+        />
       ))}
+      {canSort && dragging && (
+        <li
+          aria-hidden
+          onDragOver={(ev) => {
+            ev.preventDefault();
+            setOver(entries.length);
+          }}
+          onDrop={(ev) => {
+            ev.preventDefault();
+            moveTo(dragging, entries.length - 1);
+            setDragging(null);
+            setOver(null);
+          }}
+          className="h-6"
+          style={
+            over === entries.length
+              ? { boxShadow: "inset 0 2px 0 0 var(--accent)" }
+              : undefined
+          }
+        />
+      )}
     </ul>
   );
 }
 
-function Entry({ entry }: { entry: TodoEntry }) {
+type SortControls = {
+  first: boolean;
+  last: boolean;
+  dragging: boolean;
+  over: boolean;
+  move: (by: number) => void;
+  dragStart: () => void;
+  dragEnd: () => void;
+  dragOver: () => void;
+  drop: () => void;
+};
+
+function Entry({
+  entry,
+  sort = null,
+}: {
+  entry: TodoEntry;
+  sort?: SortControls | null;
+}) {
   const { apply, fail, boards } = useContext(ListActions);
   const [, start] = useTransition();
   const meta = entry.card ? CARD_TYPE_META[entry.card.type] : null;
@@ -405,7 +523,28 @@ function Entry({ entry }: { entry: TodoEntry }) {
     });
 
   return (
-    <li className="relative py-3 pl-4 pr-3">
+    <li
+      className={`relative py-3 pl-4 pr-3 ${sort?.dragging ? "opacity-40" : ""}`}
+      style={
+        sort?.over ? { boxShadow: "inset 0 2px 0 0 var(--accent)" } : undefined
+      }
+      onDragOver={
+        sort
+          ? (ev) => {
+              ev.preventDefault();
+              sort.dragOver();
+            }
+          : undefined
+      }
+      onDrop={
+        sort
+          ? (ev) => {
+              ev.preventDefault();
+              sort.drop();
+            }
+          : undefined
+      }
+    >
       {meta && (
         <span
           aria-hidden
@@ -413,6 +552,34 @@ function Entry({ entry }: { entry: TodoEntry }) {
         />
       )}
       <div className="flex items-start gap-3">
+        {sort && (
+          <button
+            type="button"
+            draggable
+            onDragStart={(ev) => {
+              ev.dataTransfer.effectAllowed = "move";
+              ev.dataTransfer.setData("text/plain", entry.id);
+              const row = ev.currentTarget.closest("li");
+              if (row) ev.dataTransfer.setDragImage(row, 16, 16);
+              sort.dragStart();
+            }}
+            onDragEnd={sort.dragEnd}
+            onKeyDown={(ev) => {
+              if (ev.key === "ArrowUp" && !sort.first) {
+                ev.preventDefault();
+                sort.move(-1);
+              } else if (ev.key === "ArrowDown" && !sort.last) {
+                ev.preventDefault();
+                sort.move(1);
+              }
+            }}
+            aria-label={`Move "${entry.title}". Drag, or use the up and down arrow keys.`}
+            title="Drag to reorder"
+            className="-ml-1 mt-0.5 hidden cursor-grab select-none px-0.5 text-muted hover:text-foreground active:cursor-grabbing sm:block"
+          >
+            ⠿
+          </button>
+        )}
         <input
           id={`pb-todo-${entry.id}`}
           type="checkbox"
@@ -517,6 +684,29 @@ function Entry({ entry }: { entry: TodoEntry }) {
         >
           Remove
         </button>
+        {sort && (
+          // Phones cannot drag, so they get arrows instead of the grip.
+          <span className="flex shrink-0 flex-col text-xs leading-none text-muted sm:hidden">
+            <button
+              type="button"
+              disabled={sort.first}
+              onClick={() => sort.move(-1)}
+              aria-label={`Move "${entry.title}" up`}
+              className="px-1 py-0.5 enabled:hover:text-foreground disabled:opacity-30"
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              disabled={sort.last}
+              onClick={() => sort.move(1)}
+              aria-label={`Move "${entry.title}" down`}
+              className="px-1 py-0.5 enabled:hover:text-foreground disabled:opacity-30"
+            >
+              ↓
+            </button>
+          </span>
+        )}
       </div>
     </li>
   );

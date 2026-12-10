@@ -231,6 +231,43 @@ export async function fileTodo(
   return { ok: true };
 }
 
+/**
+ * Put one of someone's lists in the order they chose: the ids, top first.
+ * Only their own entries are touched.
+ */
+export async function reorderTodos(ids: string[]): Promise<TodoResult> {
+  const account = await currentAccount();
+  if (!account) return { ok: false, error: "Sign in first" };
+  if (ids.length === 0 || ids.length > 500) {
+    return { ok: false, error: "Nothing to reorder" };
+  }
+
+  const { data } = await db
+    .from("todos")
+    .select("id")
+    .eq("user_id", account.id)
+    .in("id", ids);
+  if ((data ?? []).length !== new Set(ids).size) {
+    return { ok: false, error: "That list has changed. Reload and try again." };
+  }
+
+  const results = await Promise.all(
+    ids.map((id, position) =>
+      db
+        .from("todos")
+        .update({ position })
+        .eq("id", id)
+        .eq("user_id", account.id),
+    ),
+  );
+  if (results.some((r) => r.error)) {
+    return { ok: false, error: "Could not save the new order" };
+  }
+
+  revalidatePath("/todo");
+  return { ok: true };
+}
+
 export async function setTodoDone(
   todoId: string,
   done: boolean,

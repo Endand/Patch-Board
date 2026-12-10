@@ -13,6 +13,7 @@ type Row = {
   done: boolean;
   created_at: string;
   assigned_by: string | null;
+  position: number | null;
 };
 
 export type TodoEntry = {
@@ -38,6 +39,8 @@ export type TodoEntry = {
   cardGone: boolean;
   /** The board it is filed under, for personal entries too. */
   boardId: string | null;
+  /** Its place in the owner's queue; null until they first move things. */
+  position: number | null;
   /** The admin who put it on this list, when it was not taken on by choice. */
   assignedBy: string | null;
 };
@@ -45,8 +48,12 @@ export type TodoEntry = {
 export async function loadTodos(userId: string): Promise<TodoEntry[]> {
   const { data } = await db
     .from("todos")
-    .select("id, kind, card_id, board_id, title, done, created_at, assigned_by")
+    .select(
+      "id, kind, card_id, board_id, title, done, created_at, assigned_by, position",
+    )
     .eq("user_id", userId)
+    // The owner's own order first; anything never moved after it, oldest first.
+    .order("position", { ascending: true, nullsFirst: false })
     .order("created_at");
   const rows = (data ?? []) as Row[];
   const assigners = await accountsById([
@@ -136,6 +143,7 @@ export async function loadTodos(userId: string): Promise<TodoEntry[]> {
         : null,
       cardGone: r.kind === "card" && !card,
       boardId: board ? (board.id as string) : null,
+      position: r.position,
       assignedBy:
         r.assigned_by && r.assigned_by !== userId
           ? (assigners.get(r.assigned_by)?.label ?? "an admin")
