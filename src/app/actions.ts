@@ -332,44 +332,55 @@ export async function deleteAllCards(
 }
 
 /**
- * Remove the feedback on a board that has been dealt with: fixed, won't fix,
- * or both. Anything still open or acknowledged is left alone.
+ * Remove feedback that has been dealt with, out of the cards given: exactly
+ * the ones the person was looking at when they confirmed. Any that are open
+ * or acknowledged by now are left alone.
  *
  * To-do entries for those cards stay on people's lists, as done.
  */
 export async function deleteFinishedCards(
   slug: string,
-  statuses: ("fixed" | "wontfix")[],
+  cardIds: string[],
 ): Promise<ActionResult> {
   const auth = await authorize(slug, "owner");
   if (!auth.ok) return auth;
-
-  const wanted = (["fixed", "wontfix"] as const).filter((s) =>
-    statuses.includes(s),
-  );
-  if (wanted.length === 0) return { ok: false, error: "Nothing to delete" };
+  if (cardIds.length === 0) return { ok: false, error: "Nothing to delete" };
 
   if (!(await keepFinishedTodos({ board: auth.board.id }))) {
     return { ok: false, error: "Could not delete those" };
   }
 
-  const { count, error } = await db
-    .from("cards")
-    .delete({ count: "exact" })
-    .eq("board_id", auth.board.id)
-    .in("status", wanted);
-  if (error) return { ok: false, error: "Could not delete those" };
+  const gone: CardStatus[] = [];
+  let failed = false;
+  // In batches, since the ids travel in the address of the request.
+  for (let i = 0; i < cardIds.length && !failed; i += 100) {
+    const { data, error } = await db
+      .from("cards")
+      .delete()
+      .eq("board_id", auth.board.id)
+      .in("id", cardIds.slice(i, i + 100))
+      .in("status", ["fixed", "wontfix"])
+      .select("status");
+    if (error) failed = true;
+    for (const c of data ?? []) gone.push(c.status as CardStatus);
+  }
 
-  if (count) {
+  if (gone.length > 0) {
+    const parts = (["fixed", "wontfix"] as const)
+      .map((s) => ({ s, n: gone.filter((g) => g === s).length }))
+      .filter((p) => p.n > 0)
+      .map((p) => `${p.n} ${STATUS_LABEL[p.s].toLowerCase()}`);
     await logActivity({
       boardId: auth.board.id,
       action: "card.clear",
-      summary: `Deleted all ${wanted.map((s) => STATUS_LABEL[s].toLowerCase()).join(" and ")} feedback on the board (${count} ${count === 1 ? "card" : "cards"})`,
+      summary: `Deleted finished feedback (${parts.join(", ")})`,
     });
   }
 
   revalidatePath("/", "layout");
-  return { ok: true };
+  return failed
+    ? { ok: false, error: "Could not delete all of those" }
+    : { ok: true };
 }
 
 /**

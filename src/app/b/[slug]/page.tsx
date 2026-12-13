@@ -6,7 +6,6 @@ import { currentAccount } from "@/lib/auth";
 import type { Card, Section } from "@/lib/cards";
 import { PasswordGate } from "@/components/PasswordGate";
 import { BoardGrid } from "@/components/BoardGrid";
-import { DeleteFinished } from "@/components/DeleteFinished";
 import { contributorKey } from "@/lib/contributors";
 import { tagsForBoard } from "@/lib/tags";
 
@@ -115,14 +114,6 @@ export default async function BoardPage({
             ) : null}
           </div>
         </div>
-
-        {owner && (
-          <DeleteFinished
-            slug={slug}
-            fixed={cards.filter((c) => c.status === "fixed").length}
-            wontfix={cards.filter((c) => c.status === "wontfix").length}
-          />
-        )}
 
         {!canWrite(grant) && (
           <div className="mt-5">

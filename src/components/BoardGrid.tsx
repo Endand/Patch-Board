@@ -14,6 +14,7 @@ import {
   type Section,
 } from "@/lib/cards";
 import { contributorKey, rankContributors } from "@/lib/contributors";
+import { DeleteFinished } from "@/components/DeleteFinished";
 import { FromFilter } from "@/components/FromFilter";
 import { StatusTitle } from "@/components/StatusTitle";
 import { TagFilter, filterByTag } from "@/components/TagFilter";
@@ -22,6 +23,14 @@ type SetUpdate<T> = Set<T> | ((prev: Set<T>) => Set<T>);
 const resolve = <T,>(next: SetUpdate<T>, prev: T[]): T[] => [
   ...(typeof next === "function" ? next(new Set(prev)) : next),
 ];
+
+/** A board's filter choices. Its sections follow the tags chosen here. */
+export type BoardView = {
+  types: CardType[];
+  tags: string[];
+  hideEmpty: boolean;
+};
+export const BOARD_VIEW: BoardView = { types: [], tags: [], hideEmpty: false };
 
 export function BoardGrid({
   slug,
@@ -46,11 +55,10 @@ export function BoardGrid({
   // Filter choices are remembered per board in this browser, so coming back
   // to a board shows it the way it was left. The person filter is not kept:
   // it is a moderation lookup, usually reached from a ranking link.
-  const [view, setView] = usePersisted<{
-    types: CardType[];
-    tags: string[];
-    hideEmpty: boolean;
-  }>(`pb-view:${slug}`, { types: [], tags: [], hideEmpty: false });
+  const [view, setView] = usePersisted<BoardView>(
+    `pb-view:${slug}`,
+    BOARD_VIEW,
+  );
   const active = useMemo(() => new Set(view.types), [view.types]);
   // A tag deleted since it was chosen would otherwise hide everything.
   const chosenTags = useMemo(
@@ -137,6 +145,10 @@ export function BoardGrid({
 
   return (
     <>
+      {isAdmin && (
+        <DeleteFinished slug={slug} cards={visible} filtering={filtering} />
+      )}
+
       <div className="sticky top-[57px] z-20 mb-6 -mx-2 flex flex-wrap items-center gap-2 rounded-lg bg-background/85 px-2 py-2.5 backdrop-blur-md">
         {CARD_TYPES.filter((type) => totals.has(type)).map((type) => {
           const meta = CARD_TYPE_META[type];
@@ -182,15 +194,18 @@ export function BoardGrid({
           </button>
         )}
 
-        <label className="ml-auto flex cursor-pointer items-center gap-2 text-xs text-muted">
-          <input
-            type="checkbox"
-            checked={hideEmpty}
-            onChange={(e) => setHideEmpty(e.target.checked)}
-            className="accent-current"
-          />
-          Hide empty sections
-        </label>
+        {/* A filter already leaves out sections with nothing in it. */}
+        {!filtering && (
+          <label className="ml-auto flex cursor-pointer items-center gap-2 text-xs text-muted">
+            <input
+              type="checkbox"
+              checked={hideEmpty}
+              onChange={(e) => setHideEmpty(e.target.checked)}
+              className="accent-current"
+            />
+            Hide empty sections
+          </label>
+        )}
 
         {tags.length > 0 && (
           <div className="basis-full">
@@ -213,7 +228,9 @@ export function BoardGrid({
       <div className="space-y-10">
         {groups.map((group, i) => {
           const shown = group.sections.filter(
-            (s) => !hideEmpty || (bySection.get(s.id)?.length ?? 0) > 0,
+            (s) =>
+              (!hideEmpty && !filtering) ||
+              (bySection.get(s.id)?.length ?? 0) > 0,
           );
           if (shown.length === 0) return null;
 
@@ -231,7 +248,6 @@ export function BoardGrid({
                     slug={slug}
                     section={section}
                     cards={bySection.get(section.id) ?? []}
-                    filtering={filtering}
                   />
                 ))}
               </div>
@@ -247,12 +263,10 @@ function SectionCard({
   slug,
   section,
   cards,
-  filtering,
 }: {
   slug: string;
   section: Section;
   cards: Card[];
-  filtering: boolean;
 }) {
   const counts = new Map<CardType, number>();
   for (const card of cards) {
@@ -273,9 +287,7 @@ function SectionCard({
       </div>
 
       {empty ? (
-        <p className="mt-3 text-sm text-muted">
-          {filtering ? "Nothing matching." : "No feedback yet."}
-        </p>
+        <p className="mt-3 text-sm text-muted">No feedback yet.</p>
       ) : (
         <>
           <ul className="mt-2 flex flex-wrap gap-1">

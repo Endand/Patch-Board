@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { BOARD_VIEW, type BoardView } from "@/components/BoardGrid";
 import { usePersisted } from "@/lib/persisted";
 import {
   CARD_TYPES,
@@ -58,24 +59,29 @@ export function SectionCards({
   // Remembered per move page in this browser; the person filter is not.
   const [view, setView] = usePersisted<{
     types: CardType[];
-    tags: string[];
     hidden: CardStatus[];
-  }>(`pb-view:${viewKey}`, { types: [], tags: [], hidden: [] });
+  }>(`pb-view:${viewKey}`, { types: [], hidden: [] });
+  // Tags are shared with the board and its other sections, so opening a
+  // section from a filtered board keeps showing only those tags.
+  const [boardView, setBoardView] = usePersisted<BoardView>(
+    `pb-view:${slug}`,
+    BOARD_VIEW,
+  );
   const activeTypes = useMemo(() => new Set(view.types), [view.types]);
   const hidden = useMemo(() => new Set(view.hidden), [view.hidden]);
   const chosenTags = useMemo(
     () =>
       new Set(
-        view.tags.filter((id) => id === "" || tags.some((t) => t.id === id)),
+        boardView.tags.filter((id) => id === "" || tags.some((t) => t.id === id)),
       ),
-    [view.tags, tags],
+    [boardView.tags, tags],
   );
   const setActiveTypes = (next: SetUpdate<CardType>) =>
     setView((v) => ({ ...v, types: resolve(next, v.types) }));
   const setHidden = (next: SetUpdate<CardStatus>) =>
     setView((v) => ({ ...v, hidden: resolve(next, v.hidden) }));
   const setChosenTags = (next: SetUpdate<string>) =>
-    setView((v) => ({ ...v, tags: resolve(next, [...chosenTags]) }));
+    setBoardView((v) => ({ ...v, tags: resolve(next, [...chosenTags]) }));
   const [from, setFrom] = useState<string | null>(null);
 
   const contributors = useMemo(
@@ -107,11 +113,11 @@ export function SectionCards({
 
   const statusTotals = useMemo(() => {
     const counts = new Map<CardStatus, number>();
-    for (const card of cards) {
+    for (const card of byTag) {
       counts.set(card.status, (counts.get(card.status) ?? 0) + 1);
     }
     return counts;
-  }, [cards]);
+  }, [byTag]);
 
   const visible = useMemo(
     () =>
@@ -156,7 +162,9 @@ export function SectionCards({
       return next;
     });
   }
-  const offered = RESOLVED.filter((s) => (statusTotals.get(s) ?? 0) > 0);
+  const offered = RESOLVED.filter(
+    (s) => (statusTotals.get(s) ?? 0) > 0 || hidden.has(s),
+  );
 
   if (cards.length === 0) return null;
 
@@ -232,7 +240,7 @@ export function SectionCards({
                   className="accent-current"
                 />
                 {STATUS_LABEL[status]}
-                <span className="opacity-70">{statusTotals.get(status)}</span>
+                <span className="opacity-70">{statusTotals.get(status) ?? 0}</span>
               </label>
             ))}
           </div>

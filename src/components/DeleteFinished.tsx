@@ -2,23 +2,27 @@
 
 import { useState, useTransition } from "react";
 import { deleteFinishedCards } from "@/app/actions";
+import type { Card } from "@/lib/cards";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 
 type Finished = "fixed" | "wontfix";
 
 /**
- * Clear out a board's feedback that has been dealt with: fixed, won't fix,
- * or both, after a confirmation.
+ * Clear out feedback that has been dealt with: fixed, won't fix, or both,
+ * after a confirmation. It works on the cards it is given, so on a filtered
+ * board it only counts and deletes what the filter is showing.
  */
 export function DeleteFinished({
   slug,
-  fixed,
-  wontfix,
+  cards,
+  filtering,
 }: {
   slug: string;
-  fixed: number;
-  wontfix: number;
+  cards: Card[];
+  filtering: boolean;
 }) {
+  const fixed = cards.filter((c) => c.status === "fixed").length;
+  const wontfix = cards.filter((c) => c.status === "wontfix").length;
   const [asking, setAsking] = useState<Finished[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [deleting, start] = useTransition();
@@ -45,7 +49,7 @@ export function DeleteFinished({
     .join(" or ");
 
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-muted">
+    <div className="mb-4 flex flex-wrap items-center gap-2 text-xs text-muted">
       {shown.length > 0 && <span>Delete finished feedback:</span>}
       {shown.map((c) => (
         <button
@@ -73,13 +77,19 @@ export function DeleteFinished({
           onConfirm={() =>
             start(async () => {
               setError(null);
-              const r = await deleteFinishedCards(slug, asking);
+              const r = await deleteFinishedCards(
+                slug,
+                cards
+                  .filter((c) => asking.some((s) => s === c.status))
+                  .map((c) => c.id),
+              );
               if (!r.ok) setError(r.error);
             })
           }
         >
-          Everything marked {what} on this board will be deleted for good,
-          along with its votes. Open and acknowledged feedback stays.
+          {filtering
+            ? `Everything marked ${what} that matches your current filter will be deleted for good, along with its votes. The rest of the board stays.`
+            : `Everything marked ${what} on this board will be deleted for good, along with its votes. Open and acknowledged feedback stays.`}
         </ConfirmDialog>
       )}
     </div>
