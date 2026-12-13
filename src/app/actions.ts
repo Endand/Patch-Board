@@ -328,6 +328,60 @@ export async function deleteAllCards(
 }
 
 /**
+ * Remove the feedback on a board that has been dealt with: fixed, won't fix,
+ * or both. Anything still open or acknowledged is left alone.
+ *
+ * To-do entries for those cards stay on people's lists. They read as done
+ * from the card's status, so that is written onto the entry first; otherwise
+ * finished work would come back as unfinished once its card is gone.
+ */
+export async function deleteFinishedCards(
+  slug: string,
+  statuses: ("fixed" | "wontfix")[],
+): Promise<ActionResult> {
+  const auth = await authorize(slug, "owner");
+  if (!auth.ok) return auth;
+
+  const wanted = (["fixed", "wontfix"] as const).filter((s) =>
+    statuses.includes(s),
+  );
+  if (wanted.length === 0) return { ok: false, error: "Nothing to delete" };
+
+  const { data: entries, error: entriesError } = await db
+    .from("todos")
+    .select("id, cards!inner(status)")
+    .eq("cards.board_id", auth.board.id)
+    .in("cards.status", wanted);
+  if (entriesError) return { ok: false, error: "Could not delete those" };
+  const entryIds = (entries ?? []).map((e) => e.id as string);
+  for (let i = 0; i < entryIds.length; i += 100) {
+    const { error } = await db
+      .from("todos")
+      .update({ done: true, done_at: new Date().toISOString() })
+      .in("id", entryIds.slice(i, i + 100));
+    if (error) return { ok: false, error: "Could not delete those" };
+  }
+
+  const { count, error } = await db
+    .from("cards")
+    .delete({ count: "exact" })
+    .eq("board_id", auth.board.id)
+    .in("status", wanted);
+  if (error) return { ok: false, error: "Could not delete those" };
+
+  if (count) {
+    await logActivity({
+      boardId: auth.board.id,
+      action: "card.clear",
+      summary: `Deleted all ${wanted.map((s) => STATUS_LABEL[s].toLowerCase()).join(" and ")} feedback on the board (${count} ${count === 1 ? "card" : "cards"})`,
+    });
+  }
+
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/**
  * Remove every card in one section, leaving the rest of the board alone.
  *
  * The middle ground between deleting one card and clearing the whole board:

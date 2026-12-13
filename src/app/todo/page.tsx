@@ -29,7 +29,7 @@ export default async function TodoPage() {
       <h1 className="text-2xl font-semibold tracking-tight">To-do</h1>
       <p className="mt-1 mb-8 text-sm text-muted">
         {left === 0
-          ? "Nothing left to do."
+          ? "Nothing left to do. "
           : `${left} left. `}
         Feedback you take on from a board shows up here. Adding it marks it
         acknowledged, and ticking it off marks it fixed, on the board for
