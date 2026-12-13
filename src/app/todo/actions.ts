@@ -17,7 +17,7 @@ export type TodoResult =
  *   add feedback to your list   -> acknowledged
  *   tick it off                 -> fixed
  *   untick it                   -> acknowledged
- *   take it off before finishing -> open again, unless someone else has it
+ *   take it off the list        -> the card stays as it is on its board
  *
  * Each step checks the person still admins or contributes to the board the
  * card is on, rather than trusting whatever was true when they added it.
@@ -327,33 +327,18 @@ export async function removeTodo(todoId: string): Promise<TodoResult> {
 
   await db.from("todos").delete().eq("id", entry.id);
 
-  // Taking feedback off the list before finishing it hands it back: it goes
-  // back to open, unless another admin still has it on theirs, or it has
-  // moved on to fixed or won't fix in the meantime.
+  // Only the list entry goes. The feedback stays on its board with whatever
+  // status it was last marked with.
   let slug: string | undefined;
   if (entry.card_id && entry.board_id) {
     const board = await workableBoard(entry.board_id, account.id);
     slug = board?.slug;
-    const { data: card } = await db
-      .from("cards")
-      .select("status")
-      .eq("id", entry.card_id)
-      .maybeSingle<{ status: string }>();
-    const { count } = await db
-      .from("todos")
-      .select("id", { count: "exact", head: true })
-      .eq("card_id", entry.card_id);
-    if (board && card?.status === "acknowledged" && !count) {
-      await setStatus(entry.card_id, "open");
-    }
-    if (board && card?.status === "acknowledged") {
+    if (board) {
       await logActivity({
         boardId: board.id,
         cardId: entry.card_id,
         action: "todo.drop",
-        summary: count
-          ? `Dropped ${quote(entry.title)} from their to-do list`
-          : `Handed back ${quote(entry.title)}, reopening it`,
+        summary: `Took ${quote(entry.title)} off their to-do list`,
       });
     }
   }

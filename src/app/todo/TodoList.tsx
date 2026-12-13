@@ -18,6 +18,7 @@ import type {
   TodoEntry,
 } from "@/lib/todos";
 import { fileTodo } from "./actions";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { OptimisticRow, useHideRow } from "@/components/OptimisticRow";
 import {
   addCustomTodo,
@@ -510,6 +511,7 @@ function Entry({
   sort?: SortControls | null;
 }) {
   const { apply, fail, boards } = useContext(ListActions);
+  const [removing, setRemoving] = useState(false);
   const [, start] = useTransition();
   const meta = entry.card ? CARD_TYPE_META[entry.card.type] : null;
   const wontFix = entry.status === "wontfix";
@@ -667,23 +669,36 @@ function Entry({
         </div>
         <button
           type="button"
-          onClick={() =>
-            start(async () => {
-              fail("");
-              apply({ id: entry.id, remove: true });
-              const r = await removeTodo(entry.id);
-              if (!r.ok) fail(r.error);
-            })
-          }
+          onClick={() => setRemoving(true)}
           className="shrink-0 text-xs text-muted hover:text-rose-500"
-          title={
-            entry.card && !entry.done
-              ? "Remove from your list. The feedback goes back to open unless someone else has it."
-              : "Remove from your list"
-          }
+          title={entry.card ? "Remove from your list" : "Delete this entry"}
         >
-          Remove
+          {entry.card ? "Remove" : "Delete"}
         </button>
+        {removing && (
+          <ConfirmDialog
+            title={
+              entry.card ? "Remove from your to-do list?" : "Delete this entry?"
+            }
+            confirmLabel={entry.card ? "Remove" : "Delete"}
+            onClose={() => setRemoving(false)}
+            onConfirm={() =>
+              start(async () => {
+                fail("");
+                apply({ id: entry.id, remove: true });
+                const r = await removeTodo(entry.id);
+                if (!r.ok) fail(r.error);
+              })
+            }
+          >
+            <p className="font-medium text-foreground">{entry.title}</p>
+            <p className="mt-1">
+              {entry.card && entry.status
+                ? `This only takes it off your list. The feedback stays on ${entry.board?.name ?? "its board"}, marked ${STATUS_LABEL[entry.status].toLowerCase()}.`
+                : "It only exists on your to-do list, so this deletes it for good."}
+            </p>
+          </ConfirmDialog>
+        )}
         {sort && (
           // Phones cannot drag, so they get arrows instead of the grip.
           <span className="flex shrink-0 flex-col text-xs leading-none text-muted sm:hidden">
