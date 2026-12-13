@@ -12,6 +12,7 @@ import { tagsForBoard } from "@/lib/tags";
 import type { BoardRow, FieldMode, Grant } from "@/lib/access";
 import { accountsById, currentAccount } from "@/lib/auth";
 import { logActivity, quote } from "@/lib/activity";
+import { keepFinishedTodos } from "@/lib/release";
 
 /** A card's current title, for writing into the activity history. */
 async function titleOf(cardId: string): Promise<string> {
@@ -311,6 +312,9 @@ export async function deleteAllCards(
     .from("cards")
     .select("id", { count: "exact", head: true })
     .eq("board_id", auth.board.id);
+  if (!(await keepFinishedTodos({ board: auth.board.id }))) {
+    return { ok: false, error: "Could not clear the board" };
+  }
   const { error } = await db
     .from("cards")
     .delete()
@@ -331,9 +335,7 @@ export async function deleteAllCards(
  * Remove the feedback on a board that has been dealt with: fixed, won't fix,
  * or both. Anything still open or acknowledged is left alone.
  *
- * To-do entries for those cards stay on people's lists. They read as done
- * from the card's status, so that is written onto the entry first; otherwise
- * finished work would come back as unfinished once its card is gone.
+ * To-do entries for those cards stay on people's lists, as done.
  */
 export async function deleteFinishedCards(
   slug: string,
@@ -347,19 +349,8 @@ export async function deleteFinishedCards(
   );
   if (wanted.length === 0) return { ok: false, error: "Nothing to delete" };
 
-  const { data: entries, error: entriesError } = await db
-    .from("todos")
-    .select("id, cards!inner(status)")
-    .eq("cards.board_id", auth.board.id)
-    .in("cards.status", wanted);
-  if (entriesError) return { ok: false, error: "Could not delete those" };
-  const entryIds = (entries ?? []).map((e) => e.id as string);
-  for (let i = 0; i < entryIds.length; i += 100) {
-    const { error } = await db
-      .from("todos")
-      .update({ done: true, done_at: new Date().toISOString() })
-      .in("id", entryIds.slice(i, i + 100));
-    if (error) return { ok: false, error: "Could not delete those" };
+  if (!(await keepFinishedTodos({ board: auth.board.id }))) {
+    return { ok: false, error: "Could not delete those" };
   }
 
   const { count, error } = await db
@@ -407,6 +398,9 @@ export async function deleteSectionCards(
     .from("cards")
     .select("id", { count: "exact", head: true })
     .eq("section_id", sectionId);
+  if (!(await keepFinishedTodos({ section: section.id }))) {
+    return { ok: false, error: "Could not clear that section" };
+  }
   const { error } = await db
     .from("cards")
     .delete()
@@ -449,6 +443,9 @@ export async function deleteCard(
     return { ok: false, error: "That is not your card" };
   }
 
+  if (!(await keepFinishedTodos({ card: card.id }))) {
+    return { ok: false, error: "Could not delete that" };
+  }
   await db.from("cards").delete().eq("id", cardId);
   await logActivity({
     boardId: board.id,

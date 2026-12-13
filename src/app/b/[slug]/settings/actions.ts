@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/supabase";
 import { hashSecret } from "@/lib/hash";
-import { releaseTodos } from "@/lib/release";
+import { keepFinishedTodos, releaseTodos } from "@/lib/release";
 import {
   administersOrg,
   grantFor,
@@ -387,6 +387,9 @@ export async function deleteBoard(
     return { ok: false, error: `Type "${auth.board.name}" to confirm` };
   }
 
+  if (!(await keepFinishedTodos({ board: auth.board.id }))) {
+    return { ok: false, error: "Could not delete that board" };
+  }
   const { error } = await db.from("boards").delete().eq("id", auth.board.id);
   if (error) return { ok: false, error: "Could not delete that board" };
 

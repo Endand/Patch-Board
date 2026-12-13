@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/supabase";
 import { grantFor, isOwner, loadBoard } from "@/lib/access";
 import { logActivity } from "@/lib/activity";
+import { keepFinishedTodos } from "@/lib/release";
 
 export type SectionResult =
   { ok: true; message?: string } | { ok: false; error: string };
@@ -244,6 +245,10 @@ export async function deleteSection(
   const doomed = (await sectionsOf(auth.board.id)).find(
     (x) => x.id === sectionId,
   );
+  if (!doomed) return { ok: false, error: "Section not found" };
+  if (!(await keepFinishedTodos({ section: doomed.id }))) {
+    return { ok: false, error: "Could not delete that section" };
+  }
   const { count } = await db
     .from("cards")
     .select("id", { count: "exact", head: true })
@@ -258,7 +263,7 @@ export async function deleteSection(
   await logActivity({
     boardId: auth.board.id,
     action: "section.delete",
-    summary: `Deleted the section ${doomed?.name ?? ""} and its ${count ?? 0} ${count === 1 ? "card" : "cards"}`,
+    summary: `Deleted the section ${doomed.name} and its ${count ?? 0} ${count === 1 ? "card" : "cards"}`,
   });
   revalidatePath(`/b/${slug}`, "layout");
   return { ok: true, message: "Section deleted." };

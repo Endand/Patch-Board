@@ -88,6 +88,50 @@ export async function releaseTodos(
   return released;
 }
 
+/**
+ * Call before deleting cards. A to-do entry reads as done from its card's
+ * status, so finished work would come back as unfinished once the card is
+ * gone. This writes how things stand onto the entries themselves first.
+ *
+ * Returns false if it could not, in which case the cards should be left.
+ */
+export async function keepFinishedTodos(
+  where: { board: string } | { section: string } | { card: string },
+): Promise<boolean> {
+  const [column, id] =
+    "board" in where
+      ? ["cards.board_id", where.board]
+      : "section" in where
+        ? ["cards.section_id", where.section]
+        : ["cards.id", where.card];
+  const { data, error } = await db
+    .from("todos")
+    .select("id, done, cards!inner(status)")
+    .eq(column, id)
+    .overrideTypes<
+      { id: string; done: boolean; cards: { status: string } }[],
+      { merge: false }
+    >();
+  if (error) return false;
+
+  for (const done of [true, false]) {
+    const ids = (data ?? [])
+      .filter((e) => {
+        const finished = ["fixed", "wontfix"].includes(e.cards.status);
+        return finished === done && e.done !== done;
+      })
+      .map((e) => e.id);
+    for (let i = 0; i < ids.length; i += 100) {
+      const { error: failed } = await db
+        .from("todos")
+        .update({ done, done_at: done ? new Date().toISOString() : null })
+        .in("id", ids.slice(i, i + 100));
+      if (failed) return false;
+    }
+  }
+  return true;
+}
+
 /** Every board in an organization, for releasing work across all of them. */
 export async function orgBoardIds(orgId: string): Promise<string[]> {
   const { data } = await db.from("boards").select("id").eq("org_id", orgId);
